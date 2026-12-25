@@ -117,7 +117,7 @@
     const now = store().status();
     const admin = now.admin, personal = !admin && s.reports[0];
     let html = '';
-    if (!s.key) html = '<p>Usage reporting is available only to invited accounts. No activity is collected in device mode.</p>';
+    if (!s.key) html = '<p>Sign in with Google to manage activity sharing. No activity is collected in device mode.</p>';
     else {
       if (!now.online) html += '<p class="tm-warning">Offline. Reporting is paused. Reconnect to review or change sharing.</p>';
       if (s.error) html += '<p role="alert" class="tm-warning">'+escape(s.error)+'</p>';
@@ -231,7 +231,7 @@
     if (!gaReady()) return '';
     const opted = hasConsent(s);
     return '<section><h3>Google Analytics · '+(opted?'On':'Off')+'</h3>'+
-      '<p>Allow this browser to send feature names such as “Import” through the planner’s server to Google Analytics. The server checks your membership, then reports the action without an account identifier. Turning this off stops future events. Past totals remain.</p>'+
+      '<p>Allow this browser to send feature names such as “Import” through the planner’s server to Google Analytics. The server checks your account, then reports the action without an account identifier. Turning this off stops future events. Past totals remain.</p>'+
       (s.gaError?'<p class="tm-warning">'+escape(s.gaError)+'</p>':'')+
       '<button data-tm="aggregate">'+(opted?'Turn off Google Analytics':'Allow aggregate analytics')+'</button></section>';
   }

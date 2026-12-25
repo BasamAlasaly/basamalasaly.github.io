@@ -32,7 +32,7 @@
 
   function requireScope() {
     if (!db) throw new Error('Local storage is unavailable. Allow site storage, then reload.');
-    if (!scope) throw new Error(hint || 'Sign in with an approved account first.');
+    if (!scope) throw new Error(hint || 'Sign in with Google first.');
     return scope;
   }
 
@@ -318,7 +318,7 @@
     const {fs,database} = cloud;
     const uid = activeUID = account.uid;
     const epoch = generation;
-    hint = 'Checking invitation…';
+    hint = 'Checking your Google account…';
     changed();
     const member = fs.doc(database,'members',uid);
     const blocked = reason => {
@@ -332,16 +332,21 @@
       hint = reason;
       changed();
     };
+    if (account.emailVerified !== true || !account.providerData?.some(p => p.providerId === 'google.com')) {
+      blocked('Sign out and use a verified Google account.');
+      return;
+    }
+    // A missing override is the default attendee role. Ignore optimistic
+    // writes from the browser. Only server-managed overrides can grant admin.
     stopMember = fs.onSnapshot(member,{includeMetadataChanges:true}, doc => {
-      if (epoch !== generation || (doc.metadata.fromCache && online())) return;
-      if (doc.data()?.active !== true) {
-        blocked(doc.metadata.fromCache
-          ? 'Connect to verify your invitation on this device.'
-          : 'Invitation needed. Send this UID to the organizer: ' + uid);
+      if (epoch !== generation || doc.metadata.hasPendingWrites || (doc.metadata.fromCache && online())) return;
+      const role = doc.data();
+      if (role !== undefined && role?.active !== true) {
+        blocked('Access to this account is disabled. Contact the organizer for help.');
         return;
       }
       const previouslyAdmin = admin;
-      admin = doc.data().admin === true;
+      admin = role?.active === true && role.admin === true;
       if (stopRecords) {
         if (admin !== previouslyAdmin) changed();
         return;
@@ -357,7 +362,7 @@
       }).catch(unavailable);
       stopRecords = fs.onSnapshot(recordsFor(uid),{includeMetadataChanges:true},
         snap => reconcile(snap,owner,epoch).catch(unavailable), unavailable);
-    }, () => blocked('Could not verify membership. Check your account and retry.'));
+    }, () => blocked('Could not check account access. Check your connection and retry.'));
   }
 
   async function connect() {
@@ -415,7 +420,7 @@
   }
 
   async function ask(data) {
-    if (!user) throw new Error('Sign in with an invited Google account to use the assistant.');
+    if (!user) throw new Error('Sign in with Google to use the assistant.');
     if (!online()) throw new Error('Connect to the internet to use the assistant.');
     if (!options.appCheckSiteKey) throw new Error('The organizer needs to configure Firebase App Check to enable imports.');
     const epoch = generation;
@@ -427,7 +432,7 @@
   // Places requests are made explicitly from Explore. They must never enter
   // the travel outbox or replay automatically after reconnecting.
   async function places(data) {
-    if (!user) throw new Error('Sign in with an invited Google account to explore nearby places.');
+    if (!user) throw new Error('Sign in with Google to explore nearby places.');
     if (!online()) throw new Error('Connect to the internet to explore nearby places.');
     if (!options.appCheckSiteKey) throw new Error('Explore needs Firebase App Check.');
     const {fn,app} = cloud, epoch = generation;

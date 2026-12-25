@@ -131,7 +131,7 @@ function render(){
  const s=S.status(),view=page(),tab=labels[view];
  app.setAttribute('aria-busy','false');
  if(!ready()){
-  app.innerHTML='<main class="gate"><section><img src="mark.svg" width="55" alt=""><div class="eyebrow">Conference Planner</div><h1>Your conferences</h1><p>'+h(s.message)+'</p><div class="row">'+(s.signedIn?btn('logout','Sign out','secondary'):btn('login','Sign in with Google','primary'))+btn('retry','Retry','text')+'</div><p class="small">Access is by invitation. Use a trusted device. Your planner keeps offline copies in this browser.</p><a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>'+policies+'</section></main>';return;
+  app.innerHTML='<main class="gate"><section><img src="mark.svg" width="55" alt=""><div class="eyebrow">Conference Planner</div><h1>Your conferences</h1><p>'+h(s.message)+'</p><div class="row">'+(s.signedIn?btn('logout','Sign out','secondary'):btn('login','Sign in with Google','primary'))+btn('retry','Retry','text')+'</div><p class="small">Anyone with a verified Google account can start a personal planner. Use a trusted device. Offline copies stay in this browser after sign-out.</p><a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>'+policies+'</section></main>';return;
  }
  const previous=document.activeElement,focused=previous?.dataset?.do,focusId=previous?.dataset?.id;
  const select=confs.map(c=>op(c.id,c.title,conf.id)).join('');
