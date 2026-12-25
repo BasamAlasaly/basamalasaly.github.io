@@ -82,11 +82,54 @@ function details(e){
  const l=C.link(e.link);
  return detail('Session',e.session)+detail(e.type==='Workshop'||e.type?.startsWith('Workshop ')?'Workshop organizers':e.type==='Paper'?'Authors':'Authors and speakers',e.authors)+detail('Session organizers',e.organizers)+detail('Description',e.description)+detail('Additional information',e.detail)+detail('Why attend',e.recommend&&!e.detail?.includes(e.recommend)?e.recommend:'')+(l?'<a class="source" href="'+h(l)+'" target="_blank" rel="noreferrer">View source</a>':'');
 }
+// Index the shortcuts by stable program IDs. All timing and location
+// information comes from the same records used by the itinerary.
+const mainPaper='psb-s3-paper-1';
+const observerStops=new Map([
+  ['psb-s3-discussion', ['Observer Consortium','Session 3 discussion']],
+  ['psb-poster-29', ['WATCH-SS','Matthew Hill']],
+  ['psb-poster-18', ['Clinical notes','Aishwarya Raj']],
+  ['psb-poster-104', ['MedVidDeID','Sriharsha Mopidevi']]
+]);
+function isPresenter(){
+ const s=S.status();
+ // The personal offline copy belongs to Basam. A colleague, including
+ // another organizer, should never inherit that label from their role alone.
+ return s.mode==='local'||(s.admin&&s.user?.displayName?.trim().toLowerCase()==='basam alasaly');
+}
+function observerPanel(){
+ const paper=map.get(mainPaper);
+ if(conf.id!==C.psb.id||page()!=='program'||!paper?.legacy)return '';
+ const related=[...observerStops].map(([id,[title,who]])=>{
+   const e=map.get(id);
+   if(!e?.legacy)return '';
+   const poster=e.type==='Poster',time=clock(e.start),board=poster?e.location.split('·').at(-1).trim():'';
+   const caption=time+(board?' · '+board:'');
+   const label=(poster?'View poster':'View discussion')+' · '+title+' · '+who+' · '+caption;
+   return '<button type="button" class="observerLink" data-do="spot" data-id="'+h(id)+'" aria-label="'+h(label)+'"><strong>'+h(title)+'</strong>'+icon('down')+'<span>'+h(who)+'</span><small>'+h(caption)+'</small></button>';
+ }).join('');
+ return '<section class="observerPanel" aria-label="Observer at PSB"><div class="talk"><strong>'+(isPresenter()?'Your presentation':'Basam’s presentation')+'</strong><span>'+h(fmtDay(paper.start)+' · '+clock(paper.start)+' '+tz(paper.start,paper.zone))+'</span><span>'+h(paper.location)+'</span>'+btn('spot','View talk','text',mainPaper)+'</div>'+
+ (related?'<div class="observerList"><h3>More from Observer</h3>'+related+'</div>':'')+'</section>';
+}
+function spotlight(id){
+ if(conf.id!==C.psb.id||page()!=='program'||(id!==mainPaper&&!observerStops.has(id)))return;
+ const e=currentEvent(id);
+ reset();day=e.start.slice(0,10);more.set(id,true);render();
+ const card=$('[data-item="'+id+'"]');
+ if(!card)return;
+ card.setAttribute('tabindex','-1');
+ card.setAttribute('aria-label',e.title);
+ card.focus({preventScroll:true});
+ // Keep the heading visible even when an expanded abstract fills a phone.
+ card.scrollIntoView({block:card.offsetHeight>window.innerHeight*.8?'start':'center',behavior:'instant'});
+ card.classList.add('spotlight');
+}
 function eventCard(e,clashes){
  const isTrip=e.kind!=='session',picked=chosen.has(e.id),opened=isOpen(e.id),id=e.id;
  const d=details(e),fileCount=filesFor(id).length,note=noteFor(id);
  const badge=e.type||typeName[e.kind]||'Event';
- const info=(e.recommend?'<span class="tag suggest">'+icon('star')+'Recommended</span>':'')+(e.legacy==='s3-paper-1'&&personal()?'<span class="tag gold">Your talk</span>':'');
+ const feature=e.legacy&&conf.id===C.psb.id?(id===mainPaper?(isPresenter()?'Your talk':'Basam’s talk'):observerStops.has(id)?(e.type==='Poster'?'Observer':'Observer Consortium'):''):'';
+ const info=(e.recommend?'<span class="tag suggest">'+icon('star')+'Recommended</span>':'')+(feature?'<span class="tag gold">'+feature+'</span>':'');
  const where=e.location?'<span class="where">'+icon('pin')+h(e.location)+'</span>':'';
  const choose=isTrip?btn('edit','Update','secondary',id,'spark'):btn('pick',picked?'Added':'Add',picked?'primary':'secondary',id,picked?'check':'plus','aria-label="'+h((picked?'Remove ':'Add ')+e.title)+'" aria-pressed="'+picked+'"');
  const times=isTrip?'<div class="journey">'+[e.start,e.end].filter(Boolean).map((v,i)=>'<div><small>'+((e.kind==='hotel'?['Check-in','Check-out']:e.kind==='flight'?['Departure','Arrival']:['Start','End'])[i])+' · '+fmtDay(v)+'</small><b>'+clock(v)+' <em>'+h(tz(v,i?(e.endZone||e.zone):e.zone))+'</em></b></div>').join('')+'</div>':'';
@@ -100,7 +143,6 @@ function eventCard(e,clashes){
    btn('note',(note||fileCount?'Notes':'Add note')+(fileCount?' · '+fileCount+' file'+(fileCount>1?'s':''):''),'text',id,'notes')+
    (!e.legacy?btn('manual-edit','Edit','text',id)+btn('remove','Remove','text danger',id):'')+'</div></div><div class="choose">'+choose+'</div></article>';
 }
-function personal(){return S.status().mode==='local'||S.status().admin}
 function filtered(){
  let a=page()==='program'?items.filter(e=>e.kind==='session'):page()==='schedule'?plans:page()==='notes'?notes:travel;
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -141,11 +183,10 @@ function render(){
  const tabs=Object.entries(labels).map(([v,n])=>'<a href="#'+v+'" '+(v===view?'aria-current="page"':'')+'>'+icon(v)+n+(v==='schedule'?'<small>'+num+'</small>':'')+'</a>').join('');
  const types=[...new Set(items.filter(e=>view!=='program'||e.kind==='session').map(e=>e.type||typeName[e.kind]))].sort();
  const choices=types.map(t=>op(t,t,type)).join('');
- const mine=personal()&&conf.id===C.psb.id;
  const insights=s.mode!=='cloud'?'':s.admin?btn('metrics','Attendee insights','text'):settings('planner:welcome:'+active)?'':'<div class="shareIntro">Help improve the planner by choosing whether to share your name and feature counts. Your entries stay out of reports.<div class="row">'+btn('metrics','Review options','text')+btn('dismiss','Dismiss','text')+'</div></div>';
  const filters='<div class="tools"><label class="search">'+icon('search')+'<input id="q" aria-label="Search events and notes" type="search" placeholder="Search sessions, speakers or notes" value="'+h(query)+'"></label><select id="type" aria-label="Filter by type">'+op('','All types',type)+choices+'</select>'+
  (view==='program'&&items.some(x=>x.recommend)?btn('rec','Recommended',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
- const talk=mine&&view==='program'?'<section class="talk"><strong>Your presentation</strong><span>Tue, Jan 5 · 10:10 AM HST</span><span>Salon 2 &amp; 3</span>'+btn('spot','View talk','text')+'</section>':'';
+ const talk=observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
  app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><img src="mark.svg" width="37" alt=""><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+btn('add-conference','Conference','secondary','','plus','aria-label="Add conference"')+btn('account','','square','','account','aria-label="Account and settings"')+'</div></div></header>'+
  '<section class="hero"><div class="frame"><div class="eyebrow">'+h(conf.full||conf.title)+'</div><h1>'+h(view==='program'?'Conference program':view==='travel'?'Travel & activities':view==='explore'?'Explore nearby':tab)+'</h1><div class="facts"><span>'+icon('schedule')+h(dateRange(conf))+'</span><span>'+icon('pin')+h(conf.location)+'</span><span>'+icon('clock')+h(tz(conf.start+'T12:00',conf.zone))+'</span></div></div></section>'+
@@ -331,10 +372,7 @@ async function act(b){
   case 'undo':if(undo)return undo();return;
   case 'day':day=id;rec=false;render();return;
   case 'clear':if(!chosen.size||confirm('Remove all session picks from this conference? Travel and notes will stay.'))return pick([...chosen],false);return;
-  case 'spot':{
-    reset();day=currentEvent('psb-s3-paper-1').start.slice(0,10);more.set('psb-s3-paper-1',true);render();
-    $('[data-item="psb-s3-paper-1"]')?.scrollIntoView({block:'center'});return;
-  }
+  case 'spot':return spotlight(id);
   case 'details':more.set(id,!isOpen(id));render();return;
   case 'expand':all=!all;more.clear();settings('planner:expand:'+active,all?'1':'0');render();return;
   case 'rec':{const next=!rec;reset();rec=next;render();return}

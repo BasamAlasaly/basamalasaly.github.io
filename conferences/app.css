@@ -54,6 +54,16 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 .talk{gap:2px;border-radius:14px;background:var(--cream);border:1px solid #eddbaa;padding:17px;color:#614827;font-size:.875rem}
 .talk strong{font-size:.94rem;margin-bottom:4px}
 .talk button{justify-self:start;margin-top:4px}
+.observerPanel{border-radius:15px;border:1px solid #e7d9bb;background:white;min-width:0}
+.observerPanel .talk{border:0;border-radius:14px 14px 0 0}
+.observerList{display:grid;padding:0 13px 4px}
+#app .observerList h3{font-size:.83rem;color:#72501c;padding:12px 0 9px;grid-column:1/-1}
+.observerLink{background:transparent;border:0;border-top:1px solid #ece7db;display:grid;grid-template-columns:minmax(0,1fr) 16px;align-items:center;gap:2px;text-align:left;padding:10px 0;line-height:1.35;color:var(--pine);font-size:.86rem;overflow-wrap:anywhere}
+.observerLink strong{font-weight:660}
+.observerLink span,.observerLink small{grid-column:1/-1;color:var(--dim);font-size:.78rem}
+.observerLink small{font-size:.745rem;font-variant-numeric:tabular-nums;color:#77531d}
+.observerLink:hover strong{text-decoration:underline;text-underline-offset:3px}
+#app .observerLink svg{width:16px;height:16px;transform:rotate(-90deg)}
 .rail{gap:10px;border-top:1px solid var(--line);padding-top:20px}
 .actions{gap:6px 13px;margin-bottom:10px}
 .tools{gap:12px}
@@ -71,6 +81,14 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 #app .blockhead h3{font-size:.96rem;color:#315560}
 .entry{display:grid;grid-template-columns:93px minmax(0,1fr) auto;gap:18px;align-items:start;background:white;margin-bottom:12px;padding:20px 21px 15px;border-radius:15px;border:1px solid #d9e4e3;box-shadow:var(--shadow);overflow-wrap:anywhere;scroll-margin-top:15vh}
 .entry.added{border-color:#8acbb9;box-shadow:inset 4px 0 #168676}
+.entry.spotlight{animation:entry-arrival 2.5s ease-out}
+.entry.spotlight:focus:not(:focus-visible){outline:none}
+@keyframes entry-arrival{
+  0%,22%{background-color:#ffebb2;border-color:#ca8417}
+}
+@media(prefers-reduced-motion:reduce){
+  .entry.spotlight{animation:entry-arrival 1.3s steps(1,end)}
+}
 .booking{grid-template-columns:minmax(0,1fr) auto}
 .time{display:grid;gap:3px;font-size:.88rem;color:var(--dim);font-variant-numeric:tabular-nums}
 .time b{color:#144844;font-weight:670;font-size:1rem}
@@ -129,6 +147,7 @@ body:has(dialog[open]){overflow:hidden}
  .frame{width:94%}.grid{gap:24px;grid-template-columns:162px minmax(0,1fr)}nav{gap:16px}
  .entry{gap:12px;padding:17px 16px 12px;grid-template-columns:80px minmax(0,1fr) auto}.booking{grid-template-columns:minmax(0,1fr) auto}
  .choose button{min-width:auto}.time b{font-size:.94rem}.talk{padding:12px}
+ .observerList{padding-inline:10px}
 }
 @media(max-width:900px){
  .top{display:grid;grid-template-columns:1fr auto;gap:6px;padding-top:12px}
@@ -144,6 +163,9 @@ body:has(dialog[open]){overflow:hidden}
  .rail{display:flex;grid-template-columns:1fr 1fr;gap:10px;padding:0;border:0}
  .talk{display:flex;align-items:center;flex-wrap:wrap;gap:1px 12px;padding:8px 13px}
  .talk strong,.talk .cpb{margin:0}.talk .cpb{margin-left:auto}
+ .observerList{grid-template-columns:repeat(4,minmax(0,1fr));column-gap:16px;padding-inline:14px}
+ #app .observerList h3{padding:8px 0 4px}
+ .observerLink{align-content:start;padding:8px 0}
  .actions{margin-top:10px}
  #app h2{font-size:1.52rem}#app .entry h3{font-size:1.035rem}
  footer a{margin-left:0}
@@ -171,6 +193,8 @@ body:has(dialog[open]){overflow:hidden}
  .talk{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;font-size:.8rem}
  .talk strong{grid-column:1/-1}.talk .cpb{grid-area:2/2/4/3;justify-self:end}
  .talk span{grid-column:1}.rail .cpb{font-size:.8rem;padding:5px 8px;flex:1;gap:5px}
+ .observerList{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+ .observerLink{font-size:.825rem}
  .rail .text{display:none}.actions{margin:9px 0 8px}.actions .cpb{font-size:.81rem}
  .fields{grid-template-columns:1fr}.inside{padding:18px}
  .gate{align-items:start;padding:10vh 4vw;background-position:center,right bottom,center;background-size:100% 100%,auto 55%,100% 100%}
