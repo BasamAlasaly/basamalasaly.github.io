@@ -1,0 +1,525 @@
+/* IndexedDB is the local source of truth. Cloud writes are a durable outbox,
+   scoped by Firebase project + user. Original file bytes never enter Firestore. */
+(() => {
+  'use strict';
+
+  const sdk = name => import('https://www.gstatic.com/firebasejs/13.5.1/firebase-' + name + '.js');
+  const LOCAL = 'local';
+  const online = () => navigator.onLine !== false;
+  const idOK = id => typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id) && !/^__.*__$/.test(id);
+  const token = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+  const clone = v => JSON.parse(JSON.stringify(v));
+  let options, db, cloud, scope = '', user = null, activeUID = '', hint = '', syncError = '';
+  let pending = 0, retryTimer, generation = 0, startPromise, loading = false, admin = false;
+  let stopRecords, stopMember, stopAuth;
+  const syncing = new Set();
+
+  function status() {
+    const mode = options?.firebase ? 'cloud' : 'local';
+    const signedIn = !!cloud?.auth.currentUser;
+    const message = hint || syncError || (mode === 'local'
+      ? 'Saved on this device'
+      : !user ? 'Sign in with Google to access your conferences.'
+      : !online() ? 'Offline · Changes will sync when you reconnect.'
+      : pending ? 'Saving changes to your account…' : 'Connected to your account');
+    return {mode, user: user && {...user}, signedIn, admin, pending, online:online(), message,
+      ai:!!(user && online() && options.appCheckSiteKey && cloud?.ask)};
+  }
+
+  function changed() {
+    if (options?.onChange) queueMicrotask(() => options.onChange());
+  }
+
+  function requireScope() {
+    if (!db) throw new Error('Local storage is unavailable. Allow site storage, then reload.');
+    if (!scope) throw new Error(hint || 'Sign in with an approved account first.');
+    return scope;
+  }
+
+  function openDB() {
+    return new Promise((resolve,reject) => {
+      const open = indexedDB.open('conference-planner-v1', 1);
+      open.onupgradeneeded = () => {
+        open.result.createObjectStore('rows', {keyPath:['scope','id']}).createIndex('scope','scope');
+        open.result.createObjectStore('originals');
+      };
+      open.onsuccess = () => {
+        const database = open.result;
+        database.onversionchange = () => database.close();
+        resolve(database);
+      };
+      open.onerror = () => reject(open.error);
+      open.onblocked = () => reject(new Error('Close other tabs and reload to enable storage.'));
+    });
+  }
+
+  // The callback runs synchronously inside an IndexedDB success event so Safari
+  // keeps this transaction open for the original, metadata, and outbox together.
+  function rowsFor(owner, mutate) {
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction(mutate ? ['rows','originals'] : ['rows'], mutate ? 'readwrite' : 'readonly');
+      const rows = tx.objectStore('rows');
+      const req = rows.index('scope').getAll(owner);
+      let result, edited = false, error;
+      req.onsuccess = () => {
+        const map = new Map(req.result.map(row => [row.id,row]));
+        if (mutate) {
+          const originals = tx.objectStore('originals');
+          try {
+            mutate(map, {
+              set(row) {
+                edited = true;
+                map.set(row.id,row);
+                rows.put(row);
+              },
+              drop(id) {
+                edited = true;
+                map.delete(id);
+                rows.delete([owner,id]);
+              },
+              storeFile(id, data) { originals.put(data,[owner,id]); },
+              dropFile(id) { originals.delete([owner,id]); }
+            });
+          } catch (err) {
+            error = err;
+            tx.abort();
+            return;
+          }
+        }
+        result = [...map.values()];
+      };
+      tx.oncomplete = () => {
+        if (owner === scope) pending = result.reduce((n,r) => n + (r.job ? 1 : 0), 0);
+        resolve({rows:result, edited});
+      };
+      tx.onabort = () => reject(error || tx.error || new Error('Changes could not be saved on this device.'));
+    });
+  }
+
+  function readOriginal(owner,id) {
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction('originals','readonly');
+      const req = tx.objectStore('originals').get([owner,id]);
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  function validRecord(r) {
+    return r && idOK(r.id) && typeof r.recordType === 'string' && !!r.recordType;
+  }
+
+  async function list() {
+    if (!scope || !db) return [];
+    const owner = scope;
+    const {rows} = await rowsFor(owner);
+    return owner === scope ? rows.filter(r => r.data).map(r => r.data) : [];
+  }
+
+  function row(owner,id,data,op) {
+    return {scope:owner, id, data, job:owner === LOCAL ? null : {op, nonce:token()}};
+  }
+
+  async function save(records) {
+    const owner = requireScope();
+    const copy = clone(records);
+    if (!Array.isArray(copy) || !copy.every(validRecord)) throw new Error('Invalid conference record.');
+    await rowsFor(owner, (map,tx) => {
+      for (const r of copy) {
+        const previous = map.get(r.id);
+        if (r.recordType === 'file' || previous?.data?.recordType === 'file') {
+          throw new Error('Use the attachment controls to edit files.');
+        }
+        tx.set(row(owner,r.id,r,'put'));
+      }
+    });
+    if (owner === scope) requestSync();
+  }
+
+  async function remove(ids) {
+    const owner = requireScope();
+    if (!Array.isArray(ids) || !ids.every(idOK)) throw new Error('Invalid record ID.');
+    await rowsFor(owner, (map,tx) => {
+      for (const id of ids) {
+        const old = map.get(id);
+        if (!old?.data) continue;
+        const file = old.data.recordType === 'file';
+        if (file) tx.dropFile(id);
+        if (owner === LOCAL) tx.drop(id);
+        else tx.set(row(owner,id,null,file ? 'removeFile' : 'delete'));
+      }
+    });
+    if (owner === scope) requestSync();
+  }
+
+  async function attach(meta,file) {
+    const owner = requireScope();
+    if (!idOK(meta?.id) || !(file instanceof Blob)) throw new Error('Select a valid file to attach.');
+    const data = clone({...meta, recordType:'file', name:meta.name || file.name || 'Attachment',
+      type:file.type || meta.type || 'application/octet-stream', size:file.size, fileVersion:token()});
+    await rowsFor(owner, (map,tx) => {
+      if (map.get(data.id)?.data) throw new Error('This attachment ID is already in use.');
+      tx.storeFile(data.id, file);
+      tx.set(row(owner,data.id,data,'upload'));
+    });
+    if (owner === scope) requestSync();
+    return data;
+  }
+
+  function originalRef(uid,id) {
+    return cloud.st.ref(cloud.storage,'users/' + uid + '/originals/' + id);
+  }
+
+  async function blob(id) {
+    const owner = requireScope();
+    const data = (await rowsFor(owner)).rows.find(r => r.id === id)?.data;
+    if (!idOK(id) || data?.recordType !== 'file') throw new Error('Attachment not found.');
+    let content = await readOriginal(owner,id);
+    if (owner !== scope) throw new Error('Your account changed. Open the file again.');
+    if (!content) {
+      if (owner === LOCAL || !online()) throw new Error('The original file is unavailable on this device. Connect to download it.');
+      content = await cloud.st.getBlob(originalRef(user.uid,id));
+      if (owner !== scope) throw new Error('Your account changed. Open the file again.');
+      // Cache downloaded originals only when space permits. Never discard a
+      // successful download just because the local cache has filled up.
+      await rowsFor(owner, (map,tx) => {
+        if (map.get(id)?.data?.fileVersion === data.fileVersion) tx.storeFile(id,content);
+      }).catch(() => {});
+    }
+    if (owner !== scope) throw new Error('Your account changed. Open the file again.');
+    return content;
+  }
+
+  function recordsFor(uid) { return cloud.fs.collection(cloud.database,'users',uid,'records'); }
+
+  async function reconcile(snapshot,owner,epoch) {
+    if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites || epoch !== generation) return;
+    const remote = new Map();
+    for (const doc of snapshot.docs) {
+      const data = doc.data();
+      if (doc.id === data.id && validRecord(data)) remote.set(doc.id,data);
+    }
+    const result = await rowsFor(owner, (rows,tx) => {
+      if (epoch !== generation || owner !== scope) return;
+      // A missing document in a full server snapshot represents a deletion.
+      // Pending local changes win until the server acknowledges that operation.
+      for (const [id,local] of rows) {
+        if (local.job) continue;
+        if (local.data?.recordType === 'file' && local.data.fileVersion !== remote.get(id)?.fileVersion) {
+          tx.dropFile(id);
+        }
+        if (!remote.has(id)) tx.drop(id);
+      }
+      for (const [id,data] of remote) {
+        const local = rows.get(id);
+        if (!local?.job && JSON.stringify(local?.data) !== JSON.stringify(data)) tx.set({scope:owner,id,data,job:null});
+      }
+    });
+    if (result.edited && owner === scope && epoch === generation) changed();
+  }
+
+  async function transferFile(entry,uid,epoch) {
+    const ref = originalRef(uid,entry.id);
+    if (entry.job.op === 'upload') {
+      const file = await readOriginal(entry.scope,entry.id);
+      if (generation !== epoch) return;
+      if (!file) throw new Error('Attachment was not saved on this device.');
+      await cloud.st.uploadBytesResumable(ref, file, {
+        contentType:entry.data.type, contentDisposition:'attachment', cacheControl:'private, no-store'
+      });
+    } else {
+      try { await cloud.st.deleteObject(ref); }
+      catch (err) { if (err.code !== 'storage/object-not-found') throw err; }
+    }
+  }
+
+  async function flush(owner,uid,epoch) {
+    const {fs,database} = cloud;
+    while (generation === epoch && scope === owner && online()) {
+      const waiting = (await rowsFor(owner)).rows.filter(r => r.job);
+      if (!waiting.length || epoch !== generation || owner !== scope) return;
+      const group = [];
+      let bytes = 0;
+      // Split long programs into requests below Firestore's transport limits.
+      // Upload one original at a time so a photo never delays queued notes.
+      for (const r of waiting) {
+        if (r.job.op === 'upload' || r.job.op === 'removeFile') continue;
+        const size = new TextEncoder().encode(JSON.stringify(r.data)).length + 512;
+        if (group.length && (group.length >= 400 || bytes + size > 7500000)) break;
+        bytes += size;
+        group.push(r);
+      }
+      if (!group.length) {
+        const entry = waiting[0];
+        await transferFile(entry,uid,epoch);
+        group.push(entry);
+      }
+      if (generation !== epoch || owner !== scope) return;
+      const batch = fs.writeBatch(database);
+      for (const entry of group) {
+        const doc = fs.doc(recordsFor(uid),entry.id);
+        if (entry.data) batch.set(doc,entry.data);
+        else batch.delete(doc);
+      }
+      await batch.commit();
+      await rowsFor(owner, (rows,tx) => {
+        for (const entry of group) {
+          const current = rows.get(entry.id);
+          if (current?.job?.nonce !== entry.job.nonce) continue;
+          if (entry.data) tx.set({...entry,job:null});
+          else tx.drop(entry.id);
+        }
+      });
+    }
+  }
+
+  function requestSync() {
+    if (!user || !scope || !online() || !pending || syncing.has(generation)) return;
+    const epoch = generation, owner = scope, uid = user.uid;
+    syncing.add(epoch);
+    clearTimeout(retryTimer);
+    const run = () => flush(owner,uid,epoch);
+    const task = navigator.locks ? navigator.locks.request('conference-sync:' + owner,run) : run();
+    task.then(() => {
+      if (epoch === generation) syncError = '';
+    }).catch(err => {
+      if (epoch !== generation) return;
+      syncError = err.code === 'permission-denied' || err.code === 'storage/unauthorized'
+        ? 'Cloud access was denied. Your unsynced changes remain on this device.'
+        : 'Sync interrupted. Changes are saved on this device and will retry.';
+      retryTimer = setTimeout(() => { if (epoch === generation) requestSync(); }, 30000);
+    }).finally(() => {
+      syncing.delete(epoch);
+      if (epoch !== generation) return;
+      changed();
+      if (pending && !syncError) requestSync();
+    });
+  }
+
+  function leaveAccount() {
+    generation++;
+    clearTimeout(retryTimer);
+    stopMember?.();
+    stopRecords?.();
+    stopMember = stopRecords = null;
+    scope = '';
+    user = null;
+    admin = false;
+    activeUID = '';
+    pending = 0;
+    syncError = '';
+    hint = '';
+  }
+
+  function observeAccount(account,force = false) {
+    if (!force && activeUID && activeUID === account?.uid) return;
+    leaveAccount();
+    if (!account) { changed(); return; }
+    const {fs,database} = cloud;
+    const uid = activeUID = account.uid;
+    const epoch = generation;
+    hint = 'Checking invitation…';
+    changed();
+    const member = fs.doc(database,'members',uid);
+    const blocked = reason => {
+      if (epoch !== generation) return;
+      stopRecords?.();
+      stopRecords = null;
+      scope = '';
+      user = null;
+      admin = false;
+      pending = 0;
+      hint = reason;
+      changed();
+    };
+    stopMember = fs.onSnapshot(member,{includeMetadataChanges:true}, doc => {
+      if (epoch !== generation || (doc.metadata.fromCache && online())) return;
+      if (doc.data()?.active !== true) {
+        blocked(doc.metadata.fromCache
+          ? 'Connect to verify your invitation on this device.'
+          : 'Invitation needed. Send this UID to the organizer: ' + uid);
+        return;
+      }
+      const previouslyAdmin = admin;
+      admin = doc.data().admin === true;
+      if (stopRecords) {
+        if (admin !== previouslyAdmin) changed();
+        return;
+      }
+      const owner = scope = options.firebase.projectId + ':' + uid;
+      user = {uid,displayName:account.displayName || '',email:account.email || ''};
+      hint = '';
+      const unavailable = () => blocked('Could not load this account. Check access and retry.');
+      rowsFor(owner).then(() => {
+        if (epoch !== generation || scope !== owner) return;
+        changed();
+        requestSync();
+      }).catch(unavailable);
+      stopRecords = fs.onSnapshot(recordsFor(uid),{includeMetadataChanges:true},
+        snap => reconcile(snap,owner,epoch).catch(unavailable), unavailable);
+    }, () => blocked('Could not verify membership. Check your account and retry.'));
+  }
+
+  async function connect() {
+    if (loading) return;
+    loading = true;
+    try {
+      const [appSDK,au,fs,st,fn,check] = await Promise.all([
+        sdk('app'),sdk('auth'),sdk('firestore'),sdk('storage'),sdk('functions'),
+        options.appCheckSiteKey ? sdk('app-check') : null
+      ]);
+      const app = appSDK.getApps().find(a => a.name === 'conferences') || appSDK.initializeApp(options.firebase,'conferences');
+      if (check) check.initializeAppCheck(app,{
+        provider:new check.ReCaptchaEnterpriseProvider(options.appCheckSiteKey),isTokenAutoRefreshEnabled:true
+      });
+      const auth = au.getAuth(app);
+      const database = fs.initializeFirestore(app,{
+        localCache: fs.persistentLocalCache({tabManager:fs.persistentMultipleTabManager()})
+      });
+      const ask = fn.httpsCallable(fn.getFunctions(app,'us-central1'),'planTrip',{timeout:540000});
+      const storage = options.firebase.storageBucket ? st.getStorage(app) : null;
+      cloud = {au,fs,st,auth,database,storage,ask,fn,app};
+      hint = '';
+      stopAuth?.();
+      stopAuth = au.onAuthStateChanged(auth, current => observeAccount(current));
+      await auth.authStateReady();
+      if (auth.currentUser) observeAccount(auth.currentUser);
+    } catch {
+      hint = 'Unable to start Firebase. Check your connection and Firebase configuration, then retry.';
+      changed();
+    } finally { loading = false; }
+  }
+
+  async function login() {
+    if (!cloud) throw new Error(hint || 'Google sign-in needs a configured Firebase project.');
+    const provider = new cloud.au.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:'select_account'});
+    const result = await cloud.au.signInWithPopup(cloud.auth,provider);
+    observeAccount(result.user);
+  }
+
+  async function logout() {
+    if (!cloud) return;
+    await cloud.au.signOut(cloud.auth);
+    leaveAccount();
+    changed();
+  }
+
+  async function retry() {
+    if (!options?.firebase) return;
+    if (!cloud) return connect();
+    if (!user) return observeAccount(cloud.auth.currentUser,true);
+    syncError = '';
+    requestSync();
+    changed();
+  }
+
+  async function ask(data) {
+    if (!user) throw new Error('Sign in with an invited Google account to use the assistant.');
+    if (!online()) throw new Error('Connect to the internet to use the assistant.');
+    if (!options.appCheckSiteKey) throw new Error('The organizer needs to configure Firebase App Check to enable imports.');
+    const epoch = generation;
+    const result = await cloud.ask(data);
+    if (generation !== epoch || !user) throw new Error('Your account changed. Try again.');
+    return result.data;
+  }
+
+  // Places requests are made explicitly from Explore. They must never enter
+  // the travel outbox or replay automatically after reconnecting.
+  async function places(data) {
+    if (!user) throw new Error('Sign in with an invited Google account to explore nearby places.');
+    if (!online()) throw new Error('Connect to the internet to explore nearby places.');
+    if (!options.appCheckSiteKey) throw new Error('Explore needs Firebase App Check.');
+    const {fn,app} = cloud, epoch = generation;
+    const call = fn.httpsCallable(fn.getFunctions(app,'us-central1'),'explorePlaces',{timeout:60000});
+    const result = await call(data);
+    if (epoch !== generation || !user) throw new Error('Your account changed. Search again.');
+    return result.data;
+  }
+
+  // This path is intentionally separate from the offline travel outbox.
+  // Never derive analytics from private records or publish on sign-in.
+  function summaryOK(data) {
+    const exact = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
+      Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj,k));
+    const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
+    return exact(data,['name','counts','updated']) && typeof data.name === 'string' &&
+      nonnegative(data.updated) &&
+      exact(data.counts,['view','pick','import','edit','note','file','export']) &&
+      Object.values(data.counts).every(nonnegative);
+  }
+
+  async function shareUsage(data) {
+    if (!user || !online()) throw new Error('Connect and sign in to change usage sharing.');
+    if (admin && data !== null) throw new Error('Organizer usage is excluded from reporting.');
+    if (data !== null && !summaryOK(data)) throw new Error('Invalid activity summary.');
+    const {fs,database} = cloud;
+    const ref = fs.doc(database,'usage',user.uid);
+    if (data === null) await fs.deleteDoc(ref);
+    else await fs.setDoc(ref,clone(data));
+  }
+
+  async function usage() {
+    if (!user) return [];
+    if (!online()) throw new Error('Connect to view current activity summaries.');
+    const {fs,database} = cloud;
+    const owner = user.uid, epoch = generation, wasAdmin = admin;
+    const docs = wasAdmin
+      ? (await fs.getDocsFromServer(fs.collection(database,'usage'))).docs.filter(d => d.id !== owner)
+      : [await fs.getDocFromServer(fs.doc(database,'usage',owner))];
+    if (epoch !== generation || !user || wasAdmin !== admin) return [];
+    return docs.map(d => d.data()).filter(summaryOK);
+  }
+
+  // Transactional increments cannot recreate a report after an opt-out on
+  // another device. They also avoid losing simultaneous changes from two tabs.
+  async function incrementUsage(action) {
+    if (!user || admin || !online()) return null;
+    const {fs,database} = cloud;
+    const epoch = generation;
+    const ref = fs.doc(database,'usage',user.uid);
+    return fs.runTransaction(database,async tx => {
+      const report = (await tx.get(ref)).data();
+      if (!summaryOK(report) || !Object.hasOwn(report.counts,action) ||
+          generation !== epoch || !user || admin) return null;
+      const next = {...report,updated:Date.now(),
+        counts:{...report.counts,[action]:report.counts[action]+1}};
+      tx.update(ref,next);
+      return next;
+    });
+  }
+
+  async function sendMetric(action,consent) {
+    if (consent !== true || !user || admin || !online() || !options.appCheckSiteKey) return;
+    if (!['view','pick','import','edit','note','file','export'].includes(action)) return;
+    const {fn,app}=cloud;
+    const callable = fn.httpsCallable(fn.getFunctions(app,'us-central1'),'reportFeature',{timeout:30000});
+    await callable({action,consent:true});
+  }
+
+  function init(config = {}) {
+    if (startPromise) return startPromise;
+    options = config;
+    startPromise = (async () => {
+      try { db = await openDB(); }
+      catch {
+        hint = 'Local storage is unavailable. Allow site storage, then reload.';
+        changed();
+        return;
+      }
+      window.addEventListener('online', () => { retry().catch(() => {}); changed(); });
+      window.addEventListener('offline', () => {
+        if (cloud && !user && cloud.auth.currentUser) observeAccount(cloud.auth.currentUser,true);
+        changed();
+      });
+      if (options.firebase) await connect();
+      else scope = LOCAL;
+    })();
+    return startPromise;
+  }
+
+  window.TripStore = Object.freeze({
+    init, status, login, logout, retry, list, save, remove, attach, blob,
+    removeFile:id => remove([id]), ask, places, usage, shareUsage, incrementUsage, sendMetric
+  });
+})();
