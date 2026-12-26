@@ -136,6 +136,8 @@ footer.frame>a:first-of-type{margin-left:auto}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #sheet form,.field{display:grid;gap:15px;min-width:0}
 .field{font-size:.865rem;font-weight:600;gap:5px}
+.zoneLabel{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 6px}
+.zoneLabel small{font-size:.78rem;font-weight:500;color:#526870;font-variant-numeric:tabular-nums}
 .field input,.field select,.field textarea{font-weight:400;font-size:1rem;outline-offset:2px;padding:11px;border:1px solid #cbdcd8;background:white;border-radius:10px;width:100%;min-width:0;max-width:100%}
 .field textarea{resize:vertical}
 #journal textarea{min-height:160px}

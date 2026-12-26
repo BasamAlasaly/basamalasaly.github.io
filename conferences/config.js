@@ -12,6 +12,6 @@ window.PLANNER_CONFIG = {
   appCheckSiteKey:'6LeovVAuAAAAAOhKjSLNIVhs5wmrvUWQDOXMkAhA',
   uploadsEnabled:true,
   analyticsEnabled:false,
-  placesEnabled:false,
+  placesEnabled:true,
   assistantEnabled:true
 };

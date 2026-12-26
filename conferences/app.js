@@ -1,6 +1,7 @@
 (() => {
 'use strict';
 const S=window.TripStore,C=window.TripCore,config=window.PLANNER_CONFIG;
+const explore=(config.firebase&&config.placesEnabled&&window.TripNearby)||window.TripExplore;
 const {esc:h,dateLabel,clock,tz,start,end,uid}=C;
 const $=s=>document.querySelector(s), app=$('#app'), sheet=$('#sheet');
 const samples=C.seed(program), labels={program:'Program',schedule:'My itinerary',travel:'Travel',explore:'Explore',notes:'Notes'};
@@ -29,7 +30,12 @@ const paths={
 };
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(n==='menu'?4:1.8)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[n]+'"/></svg>';
 const btn=(action,label,cls='',id='',ico='',extra='')=>'<button type="button" class="cpb '+cls+'" data-do="'+action+'" data-id="'+h(id)+'" '+extra+'>'+(ico?icon(ico):'')+h(label)+'</button>';
-const field=(title,name,value='',type='text',req=false)=>'<label class="field">'+h(title)+(req?' *':'')+(type==='area'?'<textarea name="'+name+'" rows="4">'+h(value)+'</textarea>':'<input type="'+type+'" value="'+h(value)+'" name="'+name+'"'+(type==='text'&&/zone/i.test(name)?' list="cityZones"':'')+ (req?' required':'')+'>')+'</label>';
+function field(title,name,value='',type='text',req=false){
+ const zone=name==='zone'||name==='endZone',label=h(title)+(req?' *':'');
+ const caption=zone?'<span class="zoneLabel">'+label+'<small data-utc="'+name+'" aria-live="polite"></small></span>':label;
+ const attrs=zone?' list="cityZones" placeholder="City or UTC" autocomplete="off"':'';
+ return '<label class="field">'+caption+(type==='area'?'<textarea name="'+name+'" rows="4">'+h(value)+'</textarea>':'<input type="'+type+'" value="'+h(value)+'" name="'+name+'"'+attrs+(req?' required':'')+'>')+'</label>';
+}
 const op=(value,label,sel)=>'<option value="'+h(value)+'" '+(value===sel?'selected':'')+'>'+h(label)+'</option>';
 const fmtDay=s=>dateLabel(s);
 const dateRange=c=>fmtDay(c.start)+(c.start.slice(0,4)!==c.end.slice(0,4)?', '+c.start.slice(0,4):'')+(c.end!==c.start?' – '+fmtDay(c.end):'')+', '+c.end.slice(0,4);
@@ -142,7 +148,7 @@ sheet.addEventListener('close',()=>{if(sheet.open)return;modalURLs.forEach(x=>UR
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function switchConference(id){
  decisionDialog?.close('cancel');
- window.TripExplore?.reset();
+ explore?.reset();
  observerExpanded=false;settings(selKey,id);conf=confs.find(c=>c.id===id)||C.psb;
  day='';query='';type='';rec=false;more.clear();undo=null;
 }
@@ -165,7 +171,7 @@ async function refresh(){
  const n=++epoch, s=S.status(),identity=s.user?.uid||(s.mode==='local'?'local':'');
  if(active!==identity||(!s.signedIn&&s.mode==='cloud'))decisionDialog?.close('cancel');
  if(active!==identity){
-   window.TripExplore?.reset();
+   explore?.reset();
    if(sheet.open)sheet.close();document.querySelector('dialog.assistant')?.close();
    clearTimeout(timer);$('#snack').hidden=true;$('#snack').innerHTML='';
    active=identity;records=[];conf=C.psb;selKey='planner:active:'+identity;
@@ -299,8 +305,8 @@ function render(){
  (conf.id===C.psb.id?'<a class="source" href="https://psb.stanford.edu/conference-materials/" target="_blank" rel="noreferrer">Official PSB materials</a>':'')+policies+'</footer>';
  if(view==='explore'){
    const who=active,cid=conf.id;
-   window.TripExplore?.mount($('#explore'),{conference:conf,hotels:travel.filter(x=>x.kind==='hotel'),accountId:who,
-     ask:config.placesEnabled&&s.ai?data=>S.places(data):null,add:prefill=>{assertSame(who,cid);manual('activity',null,prefill)}});
+   explore?.mount($('#explore'),{conference:conf,hotels:travel.filter(x=>x.kind==='hotel'),accountId:who,
+     loadPlaces:()=>S.loadPlaces(),add:prefill=>{assertSame(who,cid);manual('activity',null,prefill)}});
  }
  if(focused&&focusId!==undefined&&!sheet.open)Array.from(app.querySelectorAll('[data-do]')).find(x=>x.dataset.do===focused&&x.dataset.id===focusId)?.focus({preventScroll:true});
  if(previous?.id==='q'&&$('#q')){$('#q').focus({preventScroll:true});$('#q').setSelectionRange(previous.selectionStart,previous.selectionEnd)}
@@ -418,7 +424,6 @@ function manual(mode,e=null,prefill={}){
  const kind=e?.kind||(session?'session':mode==='activity'?'activity':'flight');
  const activity=kind==='activity';
  const z=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
- const zones=[...new Set(['UTC',conf.zone,z,...(Intl.supportedValuesOf?.('timeZone')||[])])];
  const begin=day||conf.start;
  const pair=(a,b)=>'<div class="fields">'+a+b+'</div>';
  const html=conference?
@@ -431,12 +436,25 @@ function manual(mode,e=null,prefill={}){
    (activity?'<p class="small">Use local time. Add an end time for full overlap checks. The end zone defaults to the start zone.</p>':'<p class="small">Use city zones such as America/New_York. For hotel stays, use the check-in and checkout times. A blank end zone uses the start zone.</p>')+
    (session?field('Session or track','session',e?.session)+field('Authors, presenters and affiliations','authors',e?.authors,'area')+field('Abstract or description','description',e?.description,'area'):'')+
    field('Additional details','detail',e?.detail??prefill.detail,'area')+field('Source link','link',e?.link??prefill.link,'url');
- show(e?'Edit entry':conference?'New conference':session?'Add event':activity?'Add activity':'Add travel','<form id="editor">'+html+'<datalist id="cityZones">'+zones.map(t=>'<option value="'+h(t)+'"></option>').join('')+'</datalist><div class="bottom"><button class="cpb primary" type="submit">Save '+(e?'changes':conference?'conference':'entry')+'</button></div></form>');
+ show(e?'Edit entry':conference?'New conference':session?'Add event':activity?'Add activity':'Add travel','<form id="editor">'+html+'<datalist id="cityZones"></datalist><div class="bottom"><button class="cpb primary" type="submit">Save '+(e?'changes':conference?'conference':'entry')+'</button></div></form>');
  const f=$('#editor');
+ const value=key=>f.elements[key]?.value?.trim()||'';
+ const offsets=()=>C.showZoneOffsets(f,{kind:value('kind'),start:value('start'),end:value('end'),zone:value('zone'),endZone:value('endZone')});
+ offsets();
+ f.addEventListener('input',ev=>{
+   if(['start','end','zone','endZone'].includes(ev.target.name))offsets();
+ });
+ f.addEventListener('focusin',ev=>{
+   const key=ev.target.name;
+   if(key!=='zone'&&key!=='endZone')return;
+   const at=(key==='endZone'&&value('end'))||value('start');
+   f.querySelector('#cityZones').innerHTML=C.zoneOptions(at,conf.zone,z);
+ });
  if(!conference&&!session)f.elements.kind.onchange=()=>{
    f.elements.endZone.required=f.elements.kind.value==='flight';
    f.elements.end.required=f.elements.kind.value!=='activity';f.elements.location.required=f.elements.kind.value==='activity';
    if(['hotel','activity'].includes(f.elements.kind.value)&&!f.elements.zone.value)f.elements.zone.value=conf.zone;
+   offsets();
  };
  f.onsubmit=async ev=>{
    ev.preventDefault();const data=Object.fromEntries(new FormData(f));const b=f.querySelector('button');b.disabled=true;
@@ -662,7 +680,7 @@ app.addEventListener('change',ev=>{
 window.addEventListener('hashchange',()=>{
  decisionDialog?.close('cancel');
  if(sheet.open)sheet.close();
- if(page()!=='explore')window.TripExplore?.reset();
+ if(page()!=='explore')explore?.reset();
  reset();render();track('view');window.scrollTo(0,0);
 });
 async function launch(){

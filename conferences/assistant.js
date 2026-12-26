@@ -269,6 +269,7 @@
     });
   }
   function field(key, label, value, type='text', full=false) {
+    if(type==='zone')label='<span class="zoneLabel">'+label+'<small data-utc="'+key+'" aria-live="polite"></small></span>';
     const attrs='data-key="'+key+'"'+(type==='zone'?' list="ta-zones" placeholder="City or UTC" autocomplete="off"':'');
     const control=type==='area'
       ? '<textarea '+attrs+' rows="3">'+esc(value)+'</textarea>'
@@ -327,7 +328,7 @@
         '<p>AI requests send your message, files and relevant trip details to OpenAI. Sharing for model training is off. OpenAI may keep safety logs.</p>'+
         '<p>The planner saves only the details you approve. It does not keep the source files. <a href="info.html#ai-imports" target="_blank" rel="noopener noreferrer">OpenAI data use and retention</a></p></details>':
         '<p class="ta-fine">iCalendar and JSON import runs on this device. No information is sent to AI.</p>')+'</form>'+
-      '<datalist id="ta-zones">'+zoneList.map(z=>'<option value="'+esc(z)+'"></option>').join('')+'</datalist></div>'+
+      '<datalist id="ta-zones">'+(window.TripCore?'':zoneList.map(z=>'<option value="'+esc(z)+'"></option>').join(''))+'</datalist></div>'+
       '<div class="ta-foot"><button type="button" data-ta="manual" class="ta-link">'+(edit?'Edit manually':'Enter manually')+'</button>'+
       '<span class="ta-count" role="status"></span><button type="button" data-ta="save" class="ta-primary" hidden>Save</button></div>';
     const scroll=get('.ta-scroll'), log=get('.ta-log'), draft=get('.ta-draft'), issue=get('.ta-issue');
@@ -416,12 +417,14 @@
       const bad=[];
       if (proposed.conference) {
         const problem=confProblem(proposed.conference), section=get('.ta-conf');
+        window.TripCore?.showZoneOffsets(section,proposed.conference);
         section.querySelector('.ta-reason').textContent=problem;
         if(problem)bad.push(section);
       }
       const seen=new Set();
       draft.querySelectorAll('[data-row]').forEach((el,i)=>{
         const row=proposed.items[i];
+        window.TripCore?.showZoneOffsets(el,row);
         const key=row.id || JSON.stringify(row);
         const problem=rowProblem(row,existing,mode) || (seen.has(key)?'Duplicate entry. Remove it or correct the details.':'');
         seen.add(key);
@@ -435,6 +438,16 @@
       get('.ta-count').textContent=bad.length?bad.length+' to check':count?count+(session?(count===1?' session':' sessions'):(count===1?' entry':' entries')):'';
       return bad[0];
     }
+    // One list per dialog, populated for whichever time zone is being edited.
+    // This avoids creating hundreds of options for every imported session.
+    draft.addEventListener('focusin',ev=>{
+      const key=ev.target.dataset.key;
+      if(!window.TripCore||!proposed||(key!=='zone'&&key!=='endZone'))return;
+      const holder=ev.target.closest('[data-row]');
+      const row=holder?proposed.items[Number(holder.dataset.row)]:proposed.conference;
+      const at=(key==='endZone'&&row.end)||row.start;
+      get('#ta-zones').innerHTML=window.TripCore.zoneOptions(at,proposed.conference?.zone,conference?.zone);
+    });
     draft.addEventListener('input',ev=>{
       const key=ev.target.dataset.key;
       if(!key || !proposed) return;

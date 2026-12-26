@@ -1,6 +1,11 @@
 (() => {
 'use strict';
 const fmt = new Map(), times = new Map();
+function wallClock(zone,ms){
+  if (!fmt.has(zone)) fmt.set(zone,new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hourCycle:'h23',hour:'2-digit',minute:'2-digit'}));
+  const p=Object.fromEntries(fmt.get(zone).formatToParts(ms).map(t=>[t.type,t.value]));
+  return Date.parse(p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+'Z');
+}
 function instant(local, zone){
   if (!local || !zone) return NaN;
   const key = zone+'@'+local;
@@ -9,11 +14,9 @@ function instant(local, zone){
     if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(local))return NaN;
     const wall = Date.parse(local+'Z');
     if(!Number.isFinite(wall) || new Date(wall).toISOString().slice(0,16)!==local)return NaN;
-    if (!fmt.has(zone)) fmt.set(zone,new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hourCycle:'h23',hour:'2-digit',minute:'2-digit'}));
     let n=wall;
     for(let i=0;i<5;i++){
-      const p=Object.fromEntries(fmt.get(zone).formatToParts(n).map(t=>[t.type,t.value]));
-      const diff=wall-Date.parse(p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+'Z');
+      const diff=wall-wallClock(zone,n);
       if(!diff){times.set(key,n);return n}
       n+=diff;
     }
@@ -25,6 +28,33 @@ const dateLabel=(s,long=false)=>new Date(s.slice(0,10)+'T12:00Z').toLocaleDateSt
 const clock=s=>s?(+s.slice(11,13)%12||12)+s.slice(13,16)+(+s.slice(11,13)<12?' AM':' PM'):'';
 const tz=(s,z)=>{try{return new Intl.DateTimeFormat('en-US',{timeZone:z,timeZoneName:'short'}).formatToParts(instant(s,z)).find(x=>x.type==='timeZoneName').value}catch{return z}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Keep the named zone in the form and saved record. Its offset can differ
+// across flights or even between check-in and checkout in the same city.
+function zoneOffset(zone,local){
+  if(!zone)return '';
+  try{
+    if(local?.length===10)local+='T12:00';
+    const ms=local?instant(local,zone):Math.floor(Date.now()/60000)*60000;
+    if(!Number.isFinite(ms))return '';
+    const mins=((local?Date.parse(local+'Z'):wallClock(zone,ms))-ms)/60000;
+    const pair=n=>String(n).padStart(2,'0');
+    return 'UTC'+(mins<0?'-':'+')+pair(Math.floor(Math.abs(mins)/60))+':'+pair(Math.abs(mins)%60);
+  }catch{return ''}
+}
+function zoneOptions(local,...preferred){
+  const zones=new Set(['UTC',...preferred,...(Intl.supportedValuesOf?.('timeZone')||[]),
+    'America/New_York','America/Los_Angeles','America/Chicago','America/Denver','Pacific/Honolulu']);
+  return [...zones].filter(Boolean).map(zone=>{
+    const offset=zoneOffset(zone,local);
+    const label=(offset||'Check local time')+' · '+zone.replaceAll('_',' ');
+    return '<option value="'+esc(zone)+'" label="'+esc(label)+'"></option>';
+  }).join('');
+}
+function showZoneOffsets(root,row){
+  root.querySelector('[data-utc="zone"]').textContent=zoneOffset(row.zone,row.start);
+  const end=root.querySelector('[data-utc="endZone"]');
+  if(end)end.textContent=zoneOffset(row.endZone||(row.kind!=='flight'?row.zone:''),row.end||row.start);
+}
 function eventError(e){
   if(!e.title?.trim())return 'Enter a title.';
   if(!['session','flight','hotel','activity','other'].includes(e.kind))return 'Select a type.';
@@ -99,5 +129,5 @@ function createRecords(mode,proposal,conf,existing){
   if(!rows.length)throw Error('No new entries. Check for duplicates or edit an existing item.');
   return rows;
 }
-window.TripCore=Object.freeze({instant,start,end,clock,tz,dateLabel,esc,eventError,conflict,uid,ics,psb,seed,createRecords,link});
+window.TripCore=Object.freeze({instant,start,end,clock,tz,zoneOffset,zoneOptions,showZoneOffsets,dateLabel,esc,eventError,conflict,uid,ics,psb,seed,createRecords,link});
 })();

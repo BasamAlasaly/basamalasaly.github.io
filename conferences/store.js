@@ -654,6 +654,62 @@
     return result.data;
   }
 
+  // This browser identifier is public. Google restricts it to the planner site,
+  // Maps JavaScript and Places UI Kit. A server key must never be used here.
+  let placesLibrary;
+  async function startPlaces() {
+    const rc = await sdk('remote-config');
+    const config = rc.getRemoteConfig(cloud.app);
+    config.settings.minimumFetchIntervalMillis = 3600000;
+    config.settings.fetchTimeoutMillis = 9000;
+    await rc.fetchAndActivate(config);
+    const key = rc.getString(config,'explore_places_browser_key');
+    if (!/^AIza[\w-]{35}$/.test(key) || key === options.firebase.apiKey) {
+      throw new Error('Explore is not configured.');
+    }
+    return new Promise((resolve,reject) => {
+      const callback = 'plannerMapsReady';
+      const src = new URL('https://maps.googleapis.com/maps/api/js');
+      src.search = new URLSearchParams({key,loading:'async',v:'weekly',libraries:'places',
+        auth_referrer_policy:'origin',callback});
+      const script = document.createElement('script');
+      const stop = () => {
+        clearTimeout(timer);
+        delete window[callback];
+        delete window.gm_authFailure;
+      };
+      const fail = () => {
+        stop();
+        script.remove();
+        reject(new Error('Please retry loading Explore.'));
+      };
+      const timer = setTimeout(fail,12000);
+      window.gm_authFailure = fail;
+      window[callback] = async () => {
+        try {
+          const library = await window.google.maps.importLibrary('places');
+          if (!library.PlaceSearchElement || !library.PlaceDetailsElement) return fail();
+          stop();
+          resolve(library);
+        } catch { fail(); }
+      };
+      script.async = true;
+      script.referrerPolicy = 'strict-origin';
+      script.onerror = fail;
+      script.src = src.href;
+      document.head.append(script);
+    });
+  }
+
+  async function loadPlaces() {
+    if (!user || !online() || !options.placesEnabled) throw new Error('Connect and sign in to explore nearby places.');
+    const epoch = generation;
+    placesLibrary ||= startPlaces().catch(error => { placesLibrary = null; throw error; });
+    const library = await placesLibrary;
+    if (generation !== epoch || !user) throw new Error('Your account changed. Search again.');
+    return library;
+  }
+
   // Places requests are made explicitly from Explore. They must never enter
   // the travel outbox or replay automatically after reconnecting.
   async function places(data) {
@@ -773,6 +829,6 @@
 
   window.TripStore = Object.freeze({
     init, status, login, logout, retry, list, save, remove, attach, blob,
-    removeFile:id => remove([id]), ask, places, usage, shareUsage, incrementUsage, sendMetric
+    removeFile:id => remove([id]), ask, places, loadPlaces, usage, shareUsage, incrementUsage, sendMetric
   });
 })();

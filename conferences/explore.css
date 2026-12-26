@@ -37,3 +37,21 @@
  .xp .xp-switch .cpb{flex:1;padding-inline:5px}
  .xp .cpb{min-height:44px}
 }
+
+/* Only the search controls belong to the planner. The widgets render
+   Google Maps listings and their attribution in a separate, intact view. */
+.nearby .xp-card{background:var(--bg);box-shadow:none}
+.nearby .xp-controls label,.nearby input{min-width:0}
+.nearby #near-status:empty,.nearby #near-list:empty,.nearby #near-place:empty{display:none}
+.nearby #near-status{color:var(--ink)}
+.nearby .near-detail{display:grid;gap:14px;min-width:0}
+.nearby .near-detail p{max-width:48ch}
+.nearby #near-place,.nearby #near-list{min-width:0}
+.nearby gmp-place-search,.nearby gmp-place-details{display:block;width:100%;max-width:100%;margin:0;color-scheme:light}
+.nearby .xp-terms{padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:620px){
+ .nearby .xp-controls:nth-child(2) label:not(:first-child){flex:1 1 108px}
+ .nearby .xp-controls,.nearby .xp-line{column-gap:8px}
+ .nearby #near-submit{width:100%}
+ .nearby #near-change{margin-inline:auto}
+}
