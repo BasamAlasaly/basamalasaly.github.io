@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 236" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#171644"/><stop offset=".5" stop-color="#343476"/>
+      <stop offset=".79" stop-color="#6f72ae"/><stop offset="1" stop-color="#e7adbe"/>
+    </linearGradient>
+    <linearGradient id="curtain" x1=".3" y1=".12" x2=".39" y2="1">
+      <stop stop-color="#3b5db7" stop-opacity="0"/><stop offset=".52" stop-color="#36c4bf" stop-opacity=".42"/>
+      <stop offset=".9" stop-color="#5de8b8" stop-opacity=".8"/><stop offset="1" stop-color="#beffca"/>
+    </linearGradient>
+    <linearGradient id="mist">
+      <stop offset=".33" stop-color="#efeffb"/><stop offset=".69" stop-color="#efeffb" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fjord" x2="0" y2="1">
+      <stop stop-color="#9d94ca"/><stop offset=".32" stop-color="#525893"/><stop offset="1" stop-color="#212452"/>
+    </linearGradient>
+    <linearGradient id="glow">
+      <stop stop-color="#56e2cd" stop-opacity="0"/><stop offset=".41" stop-color="#67f7c2" stop-opacity=".58"/>
+      <stop offset=".6" stop-color="#96f6cc" stop-opacity=".72"/><stop offset="1" stop-color="#4be4ef" stop-opacity="0"/>
+    </linearGradient>
+    <path id="spruce" d="M-1 1v-12l-12 4 5-6-8 1 9-12-5 3 4-7-5 1 7-13-5 3 7-15-4 3 5-13-3 3 4-13-2 2 4-21 4 22-2-4 5 14-4-2 6 14-4-2 6 14-5-3 8 15-6-3 8 12-6-2 7 11-8-3 5 7-13-5V1Z"/>
+    <g id="grove">
+      <use href="#spruce" transform="scale(.34)"/>
+      <use href="#spruce" transform="translate(7 3) scale(.21 .31)"/>
+      <use href="#spruce" transform="translate(14 0) scale(.33 .52)"/>
+      <use href="#spruce" transform="translate(24 1) scale(.4)"/>
+      <use href="#spruce" transform="translate(32 1) scale(.25)"/>
+      <use href="#spruce" transform="translate(40 4) scale(.4 .45)"/>
+    </g>
+    <path id="star" d="m0-4 .8 3.2L4 0 .8.8 0 4-.8.8-4 0l3.2-.8Z"/>
+  </defs>
+  <path fill="url(#night)" d="M0 0h980v169H0z"/>
+  <!-- Two overlapping folds of light -->
+  <path fill="url(#curtain)" opacity=".62" d="M380 0h458c-31 33-171 31-221 70s100-5 24 45c31-40-94-1-146-21S434 59 380 64Z"/>
+  <path fill="url(#curtain)" d="M543-12h408l-118 25c-105 22-179 59-141 72 24 8 53 0 89 1 18 1 40 8 14 30 9-21-16-19-49-13-77 15-128 10-124-15 4-28 120-61 78-68-28-5-106 17-157 15Z"/>
+  <path fill="url(#curtain)" opacity=".82" d="M784-8h196v30c-37 26-111 33-150 44-53 14 83 8 38 49 12-29-113-18-97-44 16-25 180-56 13-79Z"/>
+  <path fill="#cafacd" opacity=".72" d="M731 38c-67 28-148 85 21 62-179 38-101-29-21-62ZM808 81c21 0 66 1 63 25-1-18-31-20-63-25Z"/>
+  <path fill="#fad3fc" opacity=".5" d="M980 44c-45 30-107 19-91 39 11 14 50 3 56 25 0-23-37-19-41-28-4-10 53-7 76-22Z"/>
+  <g fill="#fff6cf">
+    <path d="M872 15a14 14 0 1 0 19 18 16 16 0 0 1-19-18Z"/>
+    <use href="#star" x="680" y="25"/><use href="#star" x="733" y="74"/>
+    <use href="#star" x="849" y="48"/><use href="#star" x="919" y="20"/>
+    <use href="#star" x="612" y="62"/><use href="#star" x="907" y="101"/>
+  </g>
+  <path stroke="#f5ffff" stroke-width="1.7" stroke-linecap="round" d="M523 10h.1m-24 49h.1M567 22h.1m45 10h.1m32-20h.1m-2 35h.1m-47 39h.1M691 9h.1m-30 51h.1M705 26h.1m48-12h.1m-25 44h.1m15-6h.1m-21 33h.1m18 26h.1M803 20h.1m-29 15h.1m40 43h.1m20-57h.1m33 86h.1M861 7h.1m22 58h.1m14-26h.1m10-30h.1m18 41h.1m31-35h.1m-7 69h.1m22-55h.1M676 117h.1m-88-11h.1"/>
+  <path fill="#615d9c" d="M0 136h549l31-20 34 12 27-15 24 10 22-9 21 8 20-4 10 3 39-15 23 10 20-9 13 3 27-14 29 16 41-32 50 24v69H0z"/>
+  <path fill="#393c76" d="m380 107 182 10 45 18 42-11 41 12 24-9 57 11 31-18 36-4 32-15 33 11 77-42v101H380Z"/>
+  <path fill="#282d62" d="M0 96h497l94 33 49 20 67-5 12 4 42-4 70-15 55-4 94-20v65H0Z"/>
+  <path fill="url(#fjord)" d="M0 162h980v74H0Z"/>
+  <path fill="url(#glow)" d="M625 162h208l48 74H570Z"/>
+  <path fill="#bcffea" opacity=".75" d="m681 167 71-1 29 1-35 1zm35 5 59 1-79 1zm-12 8 54-1-6 2zm69 3 60-1-38 2zm-112 4 57-1-11 2zm76 8 50-1-33 2zm-59 7 60-1-17 2zm78 6 35-1-6 2zm-74 3 34 1-63 1zm27 7 47-1-14 2zm-43 8 61-2-14 2z"/>
+  <path fill="#243665" d="m620 170 90 1-110 1zm15 12 54 1-66 1zm115 6 96 1-108 2zm-99 7 60-2-20 2zm61 11 55 1-80 2zm29 9 78-2-15 3zm-67 7 37-1-6 2zm20 9 106-4-53 4z"/>
+  <g fill="#191f4e">
+    <path d="M0 99h466l118 37 74 26 36 3H0zm764 66 80-16 33-1 57-29 46 7v41Z"/>
+    <use href="#grove" transform="translate(557 145) rotate(13)"/>
+    <use href="#grove" transform="translate(604 150) rotate(16) scale(.7)"/>
+    <use href="#grove" transform="translate(799 163) rotate(-8) scale(.5)"/>
+    <use href="#grove" transform="translate(820 160) rotate(-12)"/>
+    <use href="#grove" transform="translate(863 156) scale(1.2)"/>
+  </g>
+  <path fill="#242956" d="m0 165 667 1-31 7 8 2-100 12 22 3-82 15L0 224zm980 1H800l64 6-36 1 39 5-8 2 121 22z"/>
+  <g fill="#111632">
+    <path d="m0 148 490 14 88 43 39 12 53 19H0Zm738 88 54-13 35-3 51-19 33-6 69-34v75Z"/>
+    <use href="#grove" transform="translate(536 221) scale(1.7)"/>
+    <use href="#spruce" transform="translate(580 220) scale(.98)"/>
+    <use href="#grove" transform="translate(794 229) scale(1.42)"/>
+    <use href="#spruce" transform="translate(855 220) scale(.89 1.14)"/>
+    <use href="#grove" transform="translate(859 212) scale(1.8)"/>
+    <use href="#spruce" transform="translate(913 207) scale(1.12 1.7)"/>
+    <use href="#spruce" transform="translate(953 204) scale(1.7 2.15)"/>
+    <use href="#spruce" transform="translate(976 214) scale(1.32)"/>
+  </g>
+  <path fill="url(#mist)" d="M0 0h980v236H0Z"/>
+</svg>

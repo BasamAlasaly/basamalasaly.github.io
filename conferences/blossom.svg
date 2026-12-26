@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 236" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#f8cad5"/><stop offset=".7" stop-color="#fff0df"/><stop offset="1" stop-color="#fff9ea"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#fbe3d3"/><stop offset="1" stop-color="#b099b3"/>
+    </linearGradient>
+    <linearGradient id="veil">
+      <stop offset=".3" stop-color="#fff1f0"/><stop offset=".62" stop-color="#fff1f0" stop-opacity="0"/>
+    </linearGradient>
+    <path id="petal" d="M0 0Q-7-7-1.7-10L0-8.3 1.7-10Q7-7 0 0Z"/>
+    <g id="flower">
+      <use href="#petal"/><use href="#petal" transform="rotate(72)"/>
+      <use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/>
+      <use href="#petal" transform="rotate(288)"/>
+      <circle r="2.5" fill="#d25d75"/><circle r="1.15" fill="#ffce89"/>
+    </g>
+    <g id="spray">
+      <path fill="#aa4e6d" d="M-19 2q7-12 17-5-3-7-13-11 13 1 17 10 12-10 24-8-12 7-20 9 15 1 16 14-5-6-19-9-4 10-13 13 4-7 7-13z"/>
+      <use href="#flower" fill="#e97c93" transform="translate(-13 -5) rotate(18) scale(1.18)"/>
+      <use href="#flower" fill="#fa95a5" transform="translate(11 -7) rotate(-6) scale(1.1)"/>
+      <use href="#flower" fill="#ffbfbe" transform="translate(15 7) rotate(23) scale(.72)"/>
+      <use href="#flower" fill="#fda5b7" transform="translate(-8 9) rotate(-37) scale(.87)"/>
+      <use href="#flower" fill="#ffe0d9" transform="translate(3 2) rotate(28)"/>
+      <use href="#flower" fill="#ffd0c7" transform="translate(-20 5) scale(.62)"/>
+      <use href="#flower" fill="#fff0dc" transform="translate(-3 -9) scale(.69)"/>
+    </g>
+    <g id="shrub">
+      <path d="M-40 0q3-13 13-12-3-10 10-11 4-14 18-7 13-5 18 10 16-1 15 13l9 7Z"/>
+      <path fill="#fff6dd" opacity=".31" d="M-25-15q-3-7 10-7 3-13 16-6 9-5 15 6-12-5-11 4-13-6-14 0-8-2-16 3Z"/>
+    </g>
+    <g id="bridge">
+      <path fill="#683448" d="M582 172Q724 65 866 172h-30q-112-75-224 0Z"/>
+      <path fill="#b74753" d="M582 169Q724 59 866 169l-5 2q-137-102-274 0Z"/>
+      <path fill="none" stroke="#a13d51" stroke-width="3.8" d="M589 164v-24m22 9v-25m24 11v-25m26 13V98m31 17V90m32 22V87m32 28V90m31 33V98m26 37v-25m24 39v-25m22 40v-24M578 157Q724 36 870 157"/>
+      <path fill="none" stroke="#cc5d59" stroke-width="2" d="M584 161Q724 47 864 161"/>
+      <path stroke="#ffb172" stroke-width="3" stroke-linecap="round" d="M589 140h.1M611 124h.1M635 110h.1M661 98h.1M692 90h.1M724 87h.1M756 90h.1M787 98h.1M813 110h.1M837 124h.1M859 140h.1"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h980v177H0Z"/>
+  <circle fill="#fff8db" cx="644" cy="68" r="35"/>
+  <path fill="#fff1dd" d="m375 46 66-2 60-7 58 6 82 1 23 3Zm280 15 66-1 46-5 73 7H660Zm-136 21 43-4 38 1 74 4Z"/>
+  <path fill="#e5b0b3" d="M0 107h447l64-14 40 8 30-5 26 6 85-25 35 14 55-17 38-3 56 12 104-6v97H0Z"/>
+  <path fill="#f7d0c8" d="M393 121q114-53 237-14l181-17 110 17-170 10-96 18Z"/>
+  <path fill="#be92a7" d="m0 104 466-12 47-8 85 25 44 3 59 22 110-47 43 7 126-24v108H0Z"/>
+  <path fill="#e9bcc4" d="m397 121 47-15 31 8 65-3 46 16 158 5 44-15 36 3 102-16 54 15v54H397Z"/>
+  <path fill="#ffe6d6" opacity=".76" d="m486 112 157 7 73-4 117-9-64 12-121 5 54 5 67-1-136 12Z"/>
+  <g fill="#a986a0">
+    <use href="#shrub" transform="translate(587 158) scale(1.5)"/><use href="#shrub" x="648" y="163"/>
+    <use href="#shrub" transform="translate(679 163) scale(.64)"/><use href="#shrub" transform="translate(767 163) scale(.76)"/>
+    <use href="#shrub" x="810" y="164"/><use href="#shrub" transform="translate(848 161) scale(1.43)"/>
+  </g>
+  <path fill="url(#water)" d="M0 162h980v74H0Z"/>
+  <use href="#bridge" transform="translate(0 295) scale(1 -.72)" opacity=".34"/>
+  <path fill="#ffe9d4" d="m635 172 70-1 22 1-46 1zm68 5 69-1 5 1-81 1zm42 12 93-2-35 3zm-119 4 63-1-16 2zm63 7 94-2-30 2zm-48 7 88-1-50 2zm88 11 91-1-61 3zm-136 5 99-2-23 3zm103 4 63-1-30 3z"/>
+  <use href="#bridge"/>
+  <g fill="#745673">
+    <use href="#shrub" x="555" y="167"/><use href="#shrub" transform="translate(588 171) scale(.65)"/>
+    <use href="#shrub" transform="translate(883 170) scale(1.64)"/><use href="#shrub" transform="translate(840 171) scale(.59)"/>
+    <path d="M392 145h125l53 12 61 16-103 13H392Zm588 2-62-9-108 37 170 26Z"/>
+  </g>
+  <g fill="#876581">
+    <use href="#shrub" transform="translate(421 149) scale(1.5)"/>
+    <use href="#shrub" transform="translate(477 135) scale(1.07)"/>
+    <use href="#shrub" transform="translate(516 147) scale(.8)"/>
+  </g>
+  <path fill="#553852" d="M0 134h324l46-7 27 9 74-17 53 16 68 30 47 11-110 8-11 7L0 200Zm980 20-72 1-52 12-37 9 62 5-30 1 129 20Z"/>
+  <!-- The old cherry bough reaches over the water -->
+  <path fill="#522e44" d="M980 0h-31l-24 39-23-9-17-30h-9l19 34 25 17-57 18-21-6-17-17-7 1 20 21 23 7-27 24 3 3 33-26 38-5 23-11 49 6V53l-31-6 19-18h12ZM972 236h-43l-16-43 2-55-30-17-11-30 2-3 16 27 24 10 10-50 14-13-5 36 12 45 33-39v25l-22 38 22 46Z"/>
+  <path fill="#85506a" d="m928 112 0 52 8 35 17 32-10-41-7-33zm25-94-23 32-48 20 55-16z"/>
+  <path fill="none" stroke="#754355" stroke-width="3" d="m983 14-63 2-35 8-38-6-30 13-35-5-46 12m123-15-15-15-35-9m61 67-47-17-46 7m151 58-39-10-17 6-23-1"/>
+  <g>
+    <use href="#spray" transform="translate(736 36) scale(.58)"/>
+    <use href="#spray" transform="translate(790 27) rotate(-6) scale(.92)"/>
+    <use href="#spray" transform="translate(770 8) scale(1.31)"/>
+    <use href="#spray" transform="translate(707 6) rotate(-24) scale(.82)"/>
+    <use href="#spray" transform="translate(746 14) rotate(24) scale(.85)"/>
+    <use href="#spray" transform="translate(821 4) rotate(23) scale(1.48)"/>
+    <use href="#spray" transform="translate(855 22) rotate(-22) scale(1.17)"/>
+    <use href="#spray" transform="translate(820 44) rotate(26) scale(.62)"/>
+    <use href="#spray" transform="translate(791 56) rotate(-20) scale(.54)"/>
+    <use href="#spray" transform="translate(895 5) rotate(20) scale(1.19)"/>
+    <use href="#spray" transform="translate(939 14) rotate(9) scale(1.03)"/>
+    <use href="#spray" transform="translate(978 24) rotate(-6) scale(1.45)"/>
+    <use href="#spray" transform="translate(960 74) rotate(8) scale(1.23)"/>
+    <use href="#spray" transform="translate(899 78) rotate(-35) scale(.85)"/>
+    <use href="#spray" transform="translate(868 103) rotate(-18) scale(.81)"/>
+    <use href="#spray" transform="translate(839 95) rotate(24) scale(.52)"/>
+  </g>
+  <path fill="#452f46" d="M0 175h383l55 11 23 1 46 12 61 24 69 13H0Zm755 61 88-15 19-12 33 1 38-28 47 5v49Z"/>
+  <g fill="#cc5979">
+    <use href="#shrub" x="917" y="220"/><use href="#shrub" transform="translate(968 213) scale(1.62)"/>
+    <use href="#shrub" transform="translate(553 232) scale(1.4)"/>
+  </g>
+  <use href="#spray" transform="translate(966 201) rotate(7) scale(1.8)"/>
+  <use href="#spray" transform="translate(916 227) rotate(-25) scale(1.47)"/>
+  <use href="#spray" transform="translate(863 233) rotate(-22) scale(.91)"/>
+  <use href="#spray" transform="translate(546 218) rotate(10) scale(1.5)"/>
+  <use href="#spray" transform="translate(595 232) rotate(18) scale(.95)"/>
+  <path fill="#e36786" d="M686 58q13-5 8-10t-8 10m84 13q6-11-4-10-2 7 4 10m-58 8q5-8 0-8t0 8m17 67q16 2 13-4t-13 4m76-68q12 2 9-4t-9 4M667 186q14 1 12-3t-12 3m103 19q11-8 15-3t-15 3m-57 8q-11-5-12 0t12 0m92-37q-5-10-9-6t9 6"/>
+  <path fill="url(#veil)" d="M0 0h980v236H0Z"/>
+</svg>

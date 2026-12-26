@@ -43,11 +43,16 @@ const dateRange=c=>fmtDay(c.start)+(c.start.slice(0,4)!==c.end.slice(0,4)?', '+c
 const settings=(k,val)=>{try{if(val!==undefined)localStorage.setItem(k,val);return localStorage.getItem(k)}catch{return null}};
 let records=[],confs=[],conf=C.psb,items=[],plans=[],travel=[],notes=[],chosen=new Set(),map=new Map(),day='',query='',type='',rec=false,more=new Map(),all=false,epoch=0,active='',timer,selKey='',modalURLs=[],undo=null;
 const page=()=>Object.hasOwn(labels,location.hash.slice(1))?location.hash.slice(1):'home';
+// Keep the original storage keys so existing theme selections survive a rename.
 const themeOptions={
- auto:['Automatic','Hawaiʻi for PSB 2027, Paper for other conferences'],
- paper:['Paper','Warm white with ink blue accents'],
- hawaii:['Hawaiʻi','Pacific coastline and deep teal'],
- alpine:['Alpine','Mountain lake and slate blue']
+ auto:['Automatic','By conference'],
+ paper:['Paper','Ivory and ink'],
+ hawaii:['Coast','Deep teal'],
+ alpine:['Alpine','Slate blue'],
+ dunes:['Dunes','Terracotta'],
+ blossom:['Blossom','Wild rose'],
+ skyline:['Skyline','Twilight plum'],
+ aurora:['Aurora','Northern indigo']
 };
 let themeChoice='auto',observerExpanded=false;
 const themeKey=()=> 'planner:theme:'+active;
@@ -58,9 +63,10 @@ function resolvedTheme(){
 function themes(){
  const choices=Object.entries(themeOptions).map(([key,[name,description]])=>
    '<button type="button" class="themeOption" data-do="theme" data-id="'+key+'" aria-pressed="'+(key===themeChoice)+'">'+
-   '<span aria-hidden="true" class="sample '+key+'"></span><span><strong>'+name+'</strong><small>'+description+'</small></span>'+
-   (key===themeChoice?icon('check'):'')+'</button>').join('');
- show('Conference theme','<p class="small">Applies to all your conference pages in this browser. Home and sign-in stay neutral.</p><div class="themeOptions">'+choices+'</div>');
+   '<span aria-hidden="true" class="sample '+key+'"></span><span class="themeCaption"><strong>'+name+'</strong><small>'+description+'</small></span>'+
+   (key===themeChoice?'<span class="themeCheck" aria-hidden="true">'+icon('check')+'</span>':'')+'</button>').join('');
+ show('Conference theme','<p class="small">Choose a look for all your conferences in this browser.</p><div class="themeOptions">'+choices+
+   '</div><p class="small">Automatic uses Coast for PSB 2027 and Paper for other conferences. Home and sign-in stay neutral.</p>','','themeSheet');
 }
 const themeButton=()=>btn('themes','Theme','text themeButton','','theme','aria-label="Conference theme" title="Conference theme"');
 const syncLabels={
