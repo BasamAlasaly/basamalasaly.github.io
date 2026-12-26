@@ -395,6 +395,31 @@ body:has(dialog[open]){overflow:hidden}
 .end .square:hover{background:var(--aqua)}
 .end .themeButton{gap:6px;font-size:.885rem;padding:4px 7px}
 #app .themeButton svg{width:19px;height:19px}
+#syncIndicator{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:6.4em;white-space:nowrap;font-size:.78rem;line-height:1.3;font-weight:500;color:var(--dim)}
+#app #syncIndicator svg{width:17px;height:17px}
+#syncIndicator[data-state=synced] svg{color:#397161}
+#syncIndicator[data-state=syncing]{color:var(--teal)}
+#syncIndicator[data-state=offline]{color:#815514}
+#syncIndicator[data-state=error]{color:#a13b33}
+@media(prefers-reduced-motion:no-preference){
+ #syncIndicator[data-state=syncing] svg{animation:syncTurn 1.8s linear infinite}
+}
+@keyframes syncTurn{to{transform:rotate(1turn)}}
+@media(max-width:480px),(min-width:901px) and (max-width:1050px){
+ .top #syncIndicator{font-size:.735rem;min-width:5.3em}
+ #app .top #syncIndicator svg{display:none}
+}
+@media(min-width:901px) and (max-width:1000px){
+ .top .themeButton{font-size:0;gap:0;width:38px}
+}
+@media(max-width:480px){
+ .top .homeLink span{display:none}
+}
+@media(max-width:360px){
+ #app .mast #syncIndicator svg{display:none}
+ .mast #syncIndicator{min-width:0;font-size:.735rem}
+ .mast .wordmark{font-size:.91rem;gap:6px}
+}
 .themeOptions{display:grid;gap:8px}
 .themeOption{display:grid;grid-template-columns:108px 1fr 18px;align-items:center;gap:18px;line-height:1.45;padding:10px 12px;border:1px solid var(--line);background:white;border-radius:7px;text-align:left}
 .themeOption:hover{border-color:#799b97}

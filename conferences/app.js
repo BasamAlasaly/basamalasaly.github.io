@@ -21,6 +21,10 @@ const paths={
   star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
   down:'m6 9 6 6 6-6',up:'m6 15 6-6 6 6',menu:'M4 12h.2m7.7 0h.2m7.7 0h.2',
   account:'M21 21a9 8 0 0 0-18 0M17 7A5 5 0 1 1 7 7a5 5 0 1 1 10 0',
+  cloudCheck:'M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.4 9a4.5 4.5 0 0 1-.4 9H6Zm3-6 2.2 2.2 4-4.3',
+  cloudOff:'m3 3 18 18M6.2 7A7 7 0 0 0 5 9a5 5 0 0 0 1 10h11M10 4a7 7 0 0 1 8.4 5 5 5 0 0 1 2.6 8',
+  sync:'M20 10A8 8 0 0 0 6 6l-2 2m0-5v5h5M4 14a8 8 0 0 0 14 4l2-2m0 5v-5h-5',
+  alert:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Zm0 5v6m0 3v.2',
   spark:'m10 3 2.2 7 6.8 2-6.8 2-2.2 7-2.2-7L1 12l6.8-2zM19 1v6m-3-3h6'
 };
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(n==='menu'?4:1.8)+'" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[n]+'"/></svg>';
@@ -52,7 +56,32 @@ function themes(){
  show('Conference theme','<p class="small">Applies to all your conference pages in this browser. Home and sign-in stay neutral.</p><div class="themeOptions">'+choices+'</div>');
 }
 const themeButton=()=>btn('themes','Theme','text themeButton','','theme','aria-label="Conference theme" title="Conference theme"');
-const accountButton=()=>btn('account','','square','','account','aria-label="Account and settings" title="Account and settings"');
+const syncLabels={
+ checking:['clock','Checking…'],synced:['cloudCheck','Synced'],syncing:['sync','Syncing…'],
+ offline:['cloudOff','Offline'],error:['alert','Sync issue']
+};
+function syncLabel(state){
+ const [symbol,label]=syncLabels[state];
+ return icon(symbol)+'<span>'+label+'</span>';
+}
+function accountButton(s){
+ const state=s.syncState||'checking';
+ const indicator=s.mode==='cloud'&&s.user&&Object.hasOwn(syncLabels,state)
+   ?'<span id="syncIndicator" role="status" aria-atomic="true" data-state="'+state+'" title="'+h(s.message)+'">'+syncLabel(state)+'</span>':'';
+ return indicator+btn('account','','square','','account','aria-label="Account and settings" title="Account and settings"');
+}
+function updateSyncStatus(){
+ const s=S.status(),indicator=$('#syncIndicator');
+ if(!indicator||s.user?.uid!==active||!Object.hasOwn(syncLabels,s.syncState))return;
+ if(indicator.dataset.state!==s.syncState){
+   indicator.dataset.state=s.syncState;
+   indicator.innerHTML=syncLabel(s.syncState);
+ }
+ indicator.title=s.message;
+ for(const id of ['#syncFooter','#syncAccount']){
+   const el=$(id);if(el)el.textContent=s.message;
+ }
+}
 const wordmark='<span class="wordmark"><img src="mark.svg" width="27" height="30" alt="">Conference Planner</span>';
 const support='<a class="source" href="mailto:contact@basamalasaly.com">Contact support</a>';
 const syncMessage='Your itinerary, notes and attachments sync across devices when you sign in with the same Google account.';
@@ -93,10 +122,10 @@ function conferenceHome(s){
      '<span class="conferenceName"><strong>'+h(c.title)+'</strong>'+(c.full?'<span>'+h(c.full)+'</span>':'')+
      '<small>'+icon('pin')+h(c.location)+(count?' · '+count+' on your itinerary':'')+'</small></span>'+icon('forward')+'</button></li>';
  }).join('');
- return '<div class="front"><header class="mast"><div>'+wordmark+'<div class="end">'+accountButton()+'</div></div></header>'+
+ return '<div class="front"><header class="mast"><div>'+wordmark+'<div class="end">'+accountButton(s)+'</div></div></header>'+
    '<main id="main" class="library"><h1>My conferences</h1><ul class="conferenceList">'+list+'</ul>'+
    btn('add-conference','Add conference','primary','','plus')+'</main>'+
-   '<footer class="frame"><span>'+h(s.message)+'</span>'+(s.admin?btn('metrics','Attendee insights','text'):'')+support+policies+'</footer></div>';
+   '<footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+(s.admin?btn('metrics','Attendee insights','text'):'')+support+policies+'</footer></div>';
 }
 
 const policies=config.firebase?'<div class="row"><a class="source" href="info.html#terms" target="_blank" rel="noreferrer">Terms of use</a><a class="source" href="info.html#privacy" target="_blank" rel="noreferrer">Privacy policy</a></div>':'';
@@ -262,11 +291,11 @@ function render(){
  (view==='program'&&items.some(recommended)?btn('rec','Recommended',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
  const talk=observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
- app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><a class="homeLink" href="#home" aria-label="My conferences" title="My conferences">'+icon('back')+'<span>Conferences</span></a><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+themeButton()+btn('add-conference','','square','','plus','aria-label="Add conference" title="Add conference"')+accountButton()+'</div></div></header>'+
+ app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><a class="homeLink" href="#home" aria-label="My conferences" title="My conferences">'+icon('back')+'<span>Conferences</span></a><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+themeButton()+btn('add-conference','','square','','plus','aria-label="Add conference" title="Add conference"')+accountButton(s)+'</div></div></header>'+
  '<section class="hero"><div class="frame"><div class="eyebrow">'+h(conf.full||conf.title)+'</div><h1>'+h(view==='program'?'Conference program':view==='travel'?'Travel & activities':view==='explore'?'Explore nearby':tab)+'</h1><div class="facts"><span>'+icon('schedule')+h(dateRange(conf))+'</span><span>'+icon('pin')+h(conf.location)+'</span><span>'+icon('clock')+h(tz(conf.start+'T12:00',conf.zone))+'</span></div></div></section>'+
  '<main class="frame grid '+view+'Grid" id="main"><aside>'+datebar+talk+(s.admin?'':insights)+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
  (view==='program'?btn('manual-session','Add event','text','','plus'):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
- '<div id="listing">'+listHTML()+'</div>')+'</section></main><footer class="frame"><span>'+h(s.message)+'</span>'+(s.admin?insights:'')+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
+ '<div id="listing">'+listHTML()+'</div>')+'</section></main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+(s.admin?insights:'')+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
  (conf.id===C.psb.id?'<a class="source" href="https://psb.stanford.edu/conference-materials/" target="_blank" rel="noreferrer">Official PSB materials</a>':'')+policies+'</footer>';
  if(view==='explore'){
    const who=active,cid=conf.id;
@@ -480,7 +509,7 @@ function noteDialog(e){
 function account(){
  const s=S.status(),local=s.mode==='local';
  show(local?'Device storage':s.admin?'Organizer settings':'Account & privacy',
- (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+btn('themes','Conference theme','text','','theme')+'<p>'+h(s.message)+'</p><p class="small">'+(local?
+ (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+btn('themes','Conference theme','text','','theme')+'<p id="syncAccount">'+h(s.message)+'</p><p class="small">'+(local?
  'This copy saves your planner and full-quality files in this browser only. Clearing site data or changing browser profiles can remove access. Save a copy of important notes and the calendar before traveling. Usage reporting is off.':
  syncMessage+'</p><p class="small">'+offlineMessage+' The project owner can administer stored data through Firebase.')+'</p>'+
  (!local?'<p class="small">'+(s.admin?'Organizer activity is excluded from attendee reports.':'Sharing activity is optional. You can review or remove your report at any time.')+'</p>'+btn('metrics',s.admin?'Attendee insights':'Activity sharing','secondary')+'<a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>':''),
@@ -637,7 +666,7 @@ window.addEventListener('hashchange',()=>{
  reset();render();track('view');window.scrollTo(0,0);
 });
 async function launch(){
- await S.init({...config,onChange:()=>refresh().catch(problem)});
+ await S.init({...config,onChange:()=>{updateSyncStatus();refresh().catch(problem)},onStatus:updateSyncStatus});
  if(S.status().mode==='local'&&!settings('planner:migrated:1')){
    let saved;try{saved=JSON.parse(settings('psb2027:personal-schedule:1')||'[]')}catch{}
    const rows=samples.filter(e=>Array.isArray(saved)&&saved.includes(e.legacy)).map(e=>pickData(e.id,C.psb.id));

@@ -15,6 +15,7 @@
   let options, db, cloud, scope = '', user = null, activeUID = '', hint = '', syncError = '';
   let pending = 0, retryTimer, generation = 0, startPromise, loading = false, admin = false;
   let stopRecords, stopMember, stopAuth;
+  let serverReady = false, snapshotVersion = 0, restartRecords, queueChannel;
   let session = '', signingOut = false, closing = false;
   let syncRun;
   const transfers = new Set();
@@ -22,17 +23,35 @@
   function status() {
     const mode = options?.firebase ? 'cloud' : 'local';
     const signedIn = !!cloud?.auth.currentUser;
-    const message = hint || syncError || (mode === 'local'
-      ? 'Saved on this device'
-      : !user ? 'Sign in with Google to access your conferences.'
-      : !online() ? 'Offline · Changes will sync when you reconnect.'
-      : pending ? 'Saving changes to your account…' : 'Connected to your account');
-    return {mode, user: user && {...user}, signedIn, admin, pending, online:online(), message, closing,
+    const syncState = mode === 'local' ? 'device' : !user ? 'signed-out'
+      : !online() ? 'offline' : syncError ? 'error' : pending ? 'syncing'
+      : serverReady ? 'synced' : 'checking';
+    const count = pending + (pending === 1 ? ' change' : ' changes');
+    const message = hint || ({
+      device:'Saved on this device',
+      'signed-out':'Sign in with Google to access your conferences.',
+      offline:pending ? 'Offline · ' + count + ' will sync when you reconnect.' : 'Offline · Using your saved copy.',
+      syncing:'Syncing ' + count + ' to your account…',
+      checking:'Checking for changes to your planner…',
+      synced:'All changes synced to your account.',
+      error:syncError
+    })[syncState];
+    return {mode, user: user && {...user}, signedIn, admin, pending, online:online(), message, closing, syncState,
       ai:!!(user && online() && options.appCheckSiteKey && cloud?.ask)};
   }
 
   function changed() {
     if (options?.onChange) queueMicrotask(() => options.onChange());
+  }
+
+  // A metadata-only update should not rebuild the program or interrupt input.
+  function statusChanged() {
+    if (options?.onStatus) queueMicrotask(() => options.onStatus());
+  }
+
+  function invalidateSnapshot() {
+    snapshotVersion++;
+    serverReady = false;
   }
 
   function requireScope() {
@@ -120,7 +139,16 @@
         result = [...map.values()];
       };
       tx.oncomplete = () => {
-        if (owner === scope) pending = result.reduce((n,r) => n + (r.job ? 1 : 0), 0);
+        if (owner === scope && epoch === generation) {
+          const count = result.reduce((n,r) => n + (r.job ? 1 : 0), 0);
+          if (count !== pending) {
+            pending = count;
+            if (!pending) syncError = '';
+            statusChanged();
+            // Only send a wake-up signal. Each tab reads its own scoped queue.
+            if (edited) queueChannel?.postMessage(null);
+          }
+        }
         resolve({rows:result, edited});
       };
       tx.onabort = () => reject(error || tx.error || new Error('Changes could not be saved on this device.'));
@@ -263,7 +291,13 @@
   function recordsFor(uid) { return cloud.fs.collection(cloud.database,'users',uid,'records'); }
 
   async function reconcile(snapshot,owner,epoch) {
-    if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites || epoch !== generation) return;
+    if (epoch !== generation || owner !== scope) return;
+    const version = ++snapshotVersion;
+    if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
+      serverReady = false;
+      statusChanged();
+      return;
+    }
     const remote = new Map();
     for (const doc of snapshot.docs) {
       const data = doc.data();
@@ -285,7 +319,12 @@
         if (!local?.job && JSON.stringify(local?.data) !== JSON.stringify(data)) tx.set({scope:owner,id,data,job:null});
       }
     });
-    if (result.edited && owner === scope && epoch === generation) changed();
+    if (owner !== scope || epoch !== generation) return;
+    if (version === snapshotVersion && online()) {
+      serverReady = true;
+      statusChanged();
+    }
+    if (result.edited) changed();
   }
 
   async function transferFile(entry,uid,epoch) {
@@ -355,6 +394,7 @@
     // A Firestore commit can remain unresolved after termination. Release
     // the cross-tab sync lock so a later sign-in can start a fresh sync.
     const stopped = new Promise(resolve => { syncRun = resolve; });
+    if (syncError) { syncError = ''; statusChanged(); }
     clearTimeout(retryTimer);
     const run = () => Promise.race([flush(owner,uid,epoch),stopped]);
     const task = navigator.locks ? navigator.locks.request('conference-sync:' + owner,run) : run();
@@ -383,7 +423,8 @@
     clearTimeout(retryTimer);
     stopMember?.();
     stopRecords?.();
-    stopMember = stopRecords = null;
+    stopMember = stopRecords = restartRecords = null;
+    invalidateSnapshot();
     scope = '';
     session = '';
     user = null;
@@ -408,7 +449,8 @@
     const blocked = reason => {
       if (epoch !== generation || closing) return;
       stopRecords?.();
-      stopRecords = null;
+      stopRecords = restartRecords = null;
+      invalidateSnapshot();
       scope = '';
       user = null;
       admin = false;
@@ -444,8 +486,15 @@
         changed();
         requestSync();
       }).catch(unavailable);
-      stopRecords = fs.onSnapshot(recordsFor(uid),{includeMetadataChanges:true},
-        snap => reconcile(snap,owner,epoch).catch(unavailable), unavailable);
+      // A brief loss of connectivity may not change the document contents.
+      // Reattach on reconnect so an unchanged server result still confirms sync.
+      restartRecords = () => {
+        stopRecords?.();
+        invalidateSnapshot();
+        stopRecords = fs.onSnapshot(recordsFor(uid),{includeMetadataChanges:true},
+          snap => reconcile(snap,owner,epoch).catch(unavailable), unavailable);
+      };
+      restartRecords();
     }, () => blocked('Could not check account access. Check your connection and retry.'));
   }
 
@@ -688,12 +737,35 @@
         changed();
         return;
       }
-      window.addEventListener('online', () => { retry().catch(() => {}); changed(); });
+      window.addEventListener('online', () => {
+        if (!closing) restartRecords?.();
+        retry().catch(() => {});
+        changed();
+      });
       window.addEventListener('offline', () => {
+        invalidateSnapshot();
         if (cloud && !user && cloud.auth.currentUser) observeAccount(cloud.auth.currentUser,true);
         changed();
       });
-      if (options.firebase) await connect();
+      if (options.firebase) {
+        const checkQueue = () => {
+          if (!user || !scope || closing) return;
+          const epoch = generation;
+          rowsFor(scope).catch(() => {
+            if (generation !== epoch) return;
+            syncError = 'Could not check local changes. Reload to check sync.';
+            statusChanged();
+          });
+        };
+        try {
+          if (window.BroadcastChannel) {
+            queueChannel = new window.BroadcastChannel('conference-planner:queue');
+            queueChannel.onmessage = checkQueue;
+          }
+        } catch { /* Browser storage policies can disable cross-tab messaging. */ }
+        window.addEventListener('focus',checkQueue);
+        await connect();
+      }
       else scope = LOCAL;
     })();
     return startPromise;
