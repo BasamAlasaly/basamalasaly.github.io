@@ -146,10 +146,17 @@ footer a{margin-left:auto}
 .field input,.field select,.field textarea{font-weight:400;font-size:1rem;outline-offset:2px;padding:11px;border:1px solid #cbdcd8;background:white;border-radius:10px;width:100%;min-width:0;max-width:100%}
 .field textarea{resize:vertical}
 #journal textarea{min-height:160px}
-.uploadWarning{background:#fff6e4;border:1px solid #ecd7ab;border-radius:10px;padding:11px 13px;color:#674418;font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}
-.uploadWarning strong{display:block;font-weight:680;color:#70430b;margin-bottom:3px}
-.assistant .ta-fine a{color:var(--pine);text-underline-offset:3px}
-.assistant .uploadWarning{margin-top:12px}
+.uploadWarning{color:var(--dim);font-size:.865rem;line-height:1.5;overflow-wrap:anywhere}
+.uploadWarning>summary{display:flex;width:fit-content;max-width:100%;align-items:center;gap:6px;min-height:38px;cursor:pointer;list-style:none;border-radius:4px;font-size:.82rem;touch-action:manipulation}
+.uploadWarning>summary::-webkit-details-marker{display:none}
+.uploadWarning>summary span{display:grid;place-items:center;flex:none;width:15px;height:15px;border:1.3px solid currentColor;border-radius:50%;font:600 11px/1 Arial,sans-serif}
+.uploadWarning>summary:hover,.uploadWarning>summary:focus-visible,.uploadWarning[open]>summary{color:var(--teal)}
+.uploadWarning[open]>summary span{color:white;background:var(--teal);border-color:var(--teal)}
+.uploadWarning>p+p{margin-top:6px}
+.uploadWarning a{color:var(--pine);text-underline-offset:3px}
+.assistant .uploadWarning{margin-top:3px}
+#journal .uploadWarning{margin-top:-12px}
+#journal #files:empty{display:none}
 .fileRow{gap:10px;border-top:1px solid var(--line);padding:8px 0;font-size:.895rem}
 .fileRow>span{margin-right:auto}
 .fileRow img{width:100%;height:auto;object-fit:contain;max-height:50vh}

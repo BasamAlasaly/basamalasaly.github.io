@@ -346,8 +346,8 @@ function noteDialog(e){
  const who=active,cid=conf.id,note=noteFor(e.id);
  const local=S.status().mode==='local',allowed=local||config.uploadsEnabled;
  const privacy=local?'<p class="small" id="note-storage">This browser keeps your original files on this device. Nothing is sent to OpenAI.</p>':
-   '<div class="uploadWarning" id="note-storage"><strong>Upload at your own risk</strong>'+
-   'When you save, Firebase keeps your original files at full quality for access across devices. OpenAI does not receive them.</div>';
+   '<details class="uploadWarning"><summary id="note-storage">Upload at your own risk<span aria-hidden="true">i</span></summary>'+
+   '<p>When you save, Firebase keeps your original files at full quality for access across devices. OpenAI does not receive them.</p></details>';
  show('Notes & attachments','<h3>'+h(e.title)+'</h3><form id="journal">'+field('Private notes','text',note?.text,'area')+
    (allowed?privacy:'')+'<div id="files"></div>'+(allowed?'<label class="field">Add photos or documents<input id="addFiles" type="file" multiple aria-describedby="note-storage"></label>':'<p class="small">Cloud attachments are waiting for storage setup. You can save text notes now.</p>')+
    '<div class="bottom"><button type="submit" class="cpb primary">Save notes</button></div></form>');
