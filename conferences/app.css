@@ -72,7 +72,15 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 .tools{gap:12px}
 .tools .cpb,.search,#type{min-height:46px;border-radius:11px}
 .search,#type{border:1px solid #ccdcda;box-shadow:var(--shadow);background:white;padding:0 13px;color:var(--dim);min-width:0}
-#type{max-width:26%;font-size:.91rem}
+#type{
+ max-width:26%;font-size:.91rem;-webkit-appearance:none;appearance:none;
+ padding-right:41px;text-overflow:ellipsis;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4 6.5 5 5 5-5' stroke='%23526870' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-size:18px 18px;background-position:right 10px center
+}
+@media (forced-colors:active){
+ #type{appearance:auto;background-image:none;padding-right:13px}
+}
 .search{flex:1}
 .search input{background:transparent;border:0;width:100%;min-width:0;outline:none;color:var(--ink);padding:8px 0;font-size:.96rem}
 .search:focus-within{outline:2px solid var(--teal)}
@@ -138,6 +146,10 @@ footer a{margin-left:auto}
 .field input,.field select,.field textarea{font-weight:400;font-size:1rem;outline-offset:2px;padding:11px;border:1px solid #cbdcd8;background:white;border-radius:10px;width:100%;min-width:0;max-width:100%}
 .field textarea{resize:vertical}
 #journal textarea{min-height:160px}
+.uploadWarning{background:#fff6e4;border:1px solid #ecd7ab;border-radius:10px;padding:11px 13px;color:#674418;font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}
+.uploadWarning strong{display:block;font-weight:680;color:#70430b;margin-bottom:3px}
+.assistant .ta-fine a{color:var(--pine);text-underline-offset:3px}
+.assistant .uploadWarning{margin-bottom:12px}
 .fileRow{gap:10px;border-top:1px solid var(--line);padding:8px 0;font-size:.895rem}
 .fileRow>span{margin-right:auto}
 .fileRow img{width:100%;height:auto;object-fit:contain;max-height:50vh}

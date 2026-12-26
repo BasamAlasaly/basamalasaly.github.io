@@ -344,9 +344,12 @@ function assistant(mode,e=null){
 }
 function noteDialog(e){
  const who=active,cid=conf.id,note=noteFor(e.id);
- const allowed=S.status().mode==='local'||config.uploadsEnabled;
+ const local=S.status().mode==='local',allowed=local||config.uploadsEnabled;
+ const privacy=local?'<p class="small" id="note-storage">This browser keeps your original files on this device. Nothing is sent to OpenAI.</p>':
+   '<div class="uploadWarning" id="note-storage"><strong>Upload at your own risk</strong>'+
+   'When you save, Firebase keeps your original files at full quality for access across devices. OpenAI does not receive them. Leave out patient information and confidential material.</div>';
  show('Notes & attachments','<h3>'+h(e.title)+'</h3><form id="journal">'+field('Private notes','text',note?.text,'area')+
-   '<div id="files"></div>'+(allowed?'<label class="field">Add photos or documents<input id="addFiles" type="file" multiple></label><p class="small">Each original is saved at full quality. Select several files at once.</p>':'<p class="small">Cloud attachments are waiting for storage setup. You can save text notes now.</p>')+
+   '<div id="files"></div>'+(allowed?privacy+'<label class="field">Add photos or documents<input id="addFiles" type="file" multiple aria-describedby="note-storage"></label>':'<p class="small">Cloud attachments are waiting for storage setup. You can save text notes now.</p>')+
    '<div class="bottom"><button type="submit" class="cpb primary">Save notes</button></div></form>');
  const f=$('#journal');
  const drawFiles=()=>{

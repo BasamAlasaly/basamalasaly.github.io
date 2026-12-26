@@ -122,7 +122,8 @@
       if (!now.online) html += '<p class="tm-warning">Offline. Reporting is paused. Reconnect to review or change sharing.</p>';
       if (s.error) html += '<p role="alert" class="tm-warning">'+escape(s.error)+'</p>';
       if (admin) {
-        html += '<p>Voluntary feature counts across all conferences. Your own activity is excluded. Counts reflect participating users’ online actions and may be incomplete.</p>';
+        html += '<p>Only attendees who opt in appear here. You can see their display name, last report time and online activity counts across all conferences. Your own activity is excluded.</p>'+
+          '<p>Counts show how often people use a feature. They don’t reveal which sessions they picked, where they’re staying, or what they wrote or uploaded. A group of sessions added together counts as one pick.</p>';
         if (s.loaded) {
           html += '<h3>'+count(s.reports.length)+' participant'+(s.reports.length===1?'':'s')+' sharing</h3>';
           if (s.reports.length) html += table(s.reports);
