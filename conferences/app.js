@@ -344,49 +344,75 @@ function spotlight(id){
  card.scrollIntoView({block:card.offsetHeight>window.innerHeight*.8?'start':'center',behavior:'instant'});
  card.classList.add('spotlight');
 }
-function eventCard(e,clashes){
- const isTrip=e.kind!=='session',picked=chosen.has(e.id),opened=isOpen(e.id),id=e.id;
+// A stay is one booking, even when its two local dates need separate cards.
+// Keep the original item for all actions, notes, counts and calendar exports.
+function listingRows(view){
+ const events=view==='program'?items.filter(e=>e.kind==='session'):view==='schedule'?plans:view==='travel'?travel:view==='notes'?notes:[];
+ const rows=[];
+ for(const item of events){
+   const date=item.start.slice(0,10);
+   if((view==='schedule'||view==='travel')&&item.kind==='hotel'&&item.end&&item.end.slice(0,10)!==date){
+     rows.push({item,date,endpoint:'checkin'},{item,date:item.end.slice(0,10),endpoint:'checkout'});
+   }else rows.push({item,date});
+ }
+ if(rows.length>events.length){
+   const when=row=>row.endpoint==='checkout'?end(row.item):start(row.item);
+   rows.sort((a,b)=>a.date.localeCompare(b.date)||when(a)-when(b));
+ }
+ return rows;
+}
+function journey(e,endpoint){
+ const labels=e.kind==='hotel'?['Check-in','Check-out']:e.kind==='flight'?['Departure','Arrival']:['Start','End'];
+ const times=[e.start,e.end].map((v,i)=>{
+   if(!v||(endpoint==='checkin'&&i===1)||(endpoint==='checkout'&&i===0))return '';
+   const zone=i?(e.endZone||e.zone):e.zone;
+   return '<div><small>'+labels[i]+' · '+fmtDay(v)+'</small><b>'+clock(v)+' <em>'+h(tz(v,zone))+'</em></b></div>';
+ });
+ return '<div class="journey">'+times.join('')+'</div>';
+}
+function eventCard(e,clashes,endpoint){
+ const id=e.id,cardKey=endpoint==='checkout'?'checkout:'+id:id;
+ const isTrip=e.kind!=='session',picked=chosen.has(id),opened=isOpen(cardKey);
  const d=details(e),fileCount=filesFor(id).length,note=noteFor(id);
  const badge=e.type||typeName[e.kind]||'Event';
  const info=(recommended(e)?'<span class="tag suggest">'+icon('star')+'Recommended</span>':'')+(isObserver(e)?'<span class="tag gold">Observer</span>':'');
  const where=e.location?'<span class="where">'+icon('pin')+h(e.location)+'</span>':'';
  const choose=isTrip?btn('edit','Update','secondary',id,'spark'):btn('pick',picked?'Added':'Add',picked?'primary':'secondary',id,picked?'check':'plus','aria-label="'+h((picked?'Remove ':'Add ')+e.title)+'" aria-pressed="'+picked+'"');
- const times=isTrip?'<div class="journey">'+[e.start,e.end].filter(Boolean).map((v,i)=>'<div><small>'+((e.kind==='hotel'?['Check-in','Check-out']:e.kind==='flight'?['Departure','Arrival']:['Start','End'])[i])+' · '+fmtDay(v)+'</small><b>'+clock(v)+' <em>'+h(tz(v,i?(e.endZone||e.zone):e.zone))+'</em></b></div>').join('')+'</div>':'';
+ const times=isTrip?journey(e,endpoint):'';
  const time=e.start&&'<div class="time"><b>'+clock(e.start)+'</b>'+(e.end?'<span>'+clock(e.end)+(e.end.slice(0,10)!==e.start.slice(0,10)?' · '+fmtDay(e.end):'')+'</span>':'')+'<small>'+h(tz(e.start,e.zone))+'</small></div>';
  const flag=isTrip&&e.excludedFromItinerary?'<div class="overlap">Off itinerary · '+btn('restore','Restore to itinerary','text',id)+'</div>':
    clashes.length?'<div class="overlap">Overlaps '+h(clashes.map(v=>v.title).join(', '))+'</div>':'';
- return '<article class="entry'+(picked?' added':'')+(isTrip?' booking':'')+'" data-item="'+id+'">'+(isTrip?'':time)+'<div class="body"><div class="tagline"><span class="tag">'+h(badge)+'</span>'+info+where+'</div><h3>'+h(e.title)+'</h3>'+times+
+ return '<article class="entry'+(picked?' added':'')+(isTrip?' booking':'')+'" data-item="'+h(id)+'"'+(endpoint==='checkout'?' data-checkout':'')+'>'+(isTrip?'':time)+'<div class="body"><div class="tagline"><span class="tag">'+h(badge)+'</span>'+info+where+'</div><h3>'+h(e.title)+'</h3>'+times+
    (!opened&&e.authors?'<div class="preview">'+h(e.authors)+'</div>':'')+flag+
-   (d?'<div id="info-'+id+'" class="details" '+(opened?'':'hidden')+'>'+d+'</div>':'')+
+   (d?'<div id="info-'+h(cardKey)+'" class="details" '+(opened?'':'hidden')+'>'+d+'</div>':'')+
    (page()==='notes'&&note?'<p class="excerpt">'+h(note.text)+'</p>':'')+
-   '<div class="entryActions">'+(d?btn('details',opened?'Fewer details':'More details','text',id,opened?'up':'down','aria-controls="info-'+id+'" aria-expanded="'+opened+'"'):'')+
+   '<div class="entryActions">'+(d?btn('details',opened?'Fewer details':'More details','text',cardKey,opened?'up':'down','aria-controls="info-'+h(cardKey)+'" aria-expanded="'+opened+'"'):'')+
    btn('note',(note||fileCount?'Notes':'Add note')+(fileCount?' · '+fileCount+' file'+(fileCount>1?'s':''):''),'text',id,'notes')+
    (!isTrip&&labels.people&&e.start.slice(0,10)>=conf.start&&e.start.slice(0,10)<=conf.end?btn('community-notes','Shared notes','text',id,'people'):'')+
    (!e.legacy?btn('manual-edit','Edit','text',id)+btn('remove','Remove','text danger',id):'')+'</div></div><div class="choose">'+choose+'</div></article>';
 }
-function filtered(){
- let a=page()==='program'?items.filter(e=>e.kind==='session'):page()==='schedule'?plans:page()==='notes'?notes:travel;
+function filtered(rows){
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
- return a.filter(e=>(!day||e.start.slice(0,10)===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||recommended(e))&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,e.recommend,noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
+ return rows.filter(({item:e,date})=>(!day||date===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||recommended(e))&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,e.recommend,noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
 }
-function listHTML(){
- const view=page(),list=filtered();
+function listHTML(entries=listingRows(page())){
+ const view=page(),list=filtered(entries);
  const groups=new Map(),n=list.length;
- for(const item of list){const k=item.start.slice(0,10);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(item)}
+ for(const row of list){if(!groups.has(row.date))groups.set(row.date,[]);groups.get(row.date).push(row)}
  const noFilter=!(day||query||type||rec);
  const empty={'program':['No sessions yet','Add a session to start this program.','manual-session','Add session'],schedule:['Your itinerary is empty','Choose sessions and add travel, dining or activities.','program','Browse program'],notes:['A place for your session notes','Choose Add note on a session to save thoughts, photos and handouts.','program','Browse program'],travel:['No travel added','Import flights, stays or activities, or enter them manually.','travel-add','Add travel']};
  if(!n){const [t,desc,a,b]=noFilter?empty[view]:['No matching events','Change the search or clear the filters.','reset','Clear filters'];return '<div class="empty">'+icon(view)+'<h2>'+t+'</h2><p>'+desc+'</p>'+btn(a,b,'primary')+(view==='travel'&&noFilter?btn('manual-travel','Enter manually','text'):'')+'</div>'}
  const intro=rec?'<div class="notice">Selected for clinical AI, cardiology and informatics. '+btn('pick-recommended','Add these picks','text')+'</div>':'';
  return intro+[...groups].map(([k,rows])=>{
    const done=new Set();
-   return '<section class="dayblock"><div class="daytitle"><h2>'+dateLabel(k,true)+'</h2><span>'+rows.length+' '+(rows.length===1?'event':'events')+'</span></div>'+rows.map(e=>{
+   return '<section class="dayblock"><div class="daytitle"><h2>'+dateLabel(k,true)+'</h2><span>'+rows.length+' '+(rows.length===1?'event':'events')+'</span></div>'+rows.map(({item:e,endpoint})=>{
     const clashes=view==='notes'?[]:plans.filter(x=>C.conflict(e,x));
     let block='';
     if(view==='program'&&e.session&&!done.has(e.session)){
       done.add(e.session);
       block='<div class="blockhead"><h3>'+h(e.session)+'</h3>'+btn('group','Add session','text',e.id,'plus')+'</div>';
     }
-    return block+eventCard(e,clashes);
+    return block+eventCard(e,clashes,endpoint);
    }).join('')+'</section>';
  }).join('');
 }
@@ -409,8 +435,9 @@ function render(){
    peopleRender=state;
  }
  const previous=document.activeElement,focused=previous?.dataset?.do,focusId=previous?.dataset?.id;
+ const checkoutFocus=!!previous?.closest?.('[data-checkout]');
  const select=confs.map(c=>op(c.id,c.title,conf.id)).join('');
- const dates=Array.from(new Set((view==='program'?items.filter(e=>e.kind==='session'):view==='travel'?travel:view==='notes'?notes:plans).map(e=>e.start.slice(0,10)))).sort();
+ const entries=listingRows(view),dates=Array.from(new Set(entries.map(row=>row.date))).sort();
  if(day&&!dates.includes(day))day='';
  const num=plans.length;
  const tabs=Object.entries(labels).map(([v,n])=>'<a href="#'+v+'" '+(v===view?'aria-current="page"':'')+'>'+icon(v)+n+(v==='schedule'?'<small>'+num+'</small>':'')+'</a>').join('');
@@ -424,7 +451,7 @@ function render(){
  '<section class="hero"><div class="frame"><div class="eyebrow">'+h(conf.full||conf.title)+'</div><h1>'+h(view==='program'?'Conference program':view==='travel'?'Travel & activities':view==='explore'?'Explore nearby':tab)+'</h1><div class="facts"><span>'+icon('schedule')+h(dateRange(conf))+'</span><span>'+icon('pin')+h(conf.location)+'</span><span>'+icon('clock')+h(tz(conf.start+'T12:00',conf.zone))+'</span></div></div></section>'+
  '<main class="frame grid '+view+'Grid" id="main">'+(view==='people'?'<div id="community"></div>':view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
  (view==='program'?btn('manual-session','Add event','text','','plus'):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
- '<div id="listing">'+listHTML()+'</div>')+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
+ '<div id="listing">'+listHTML(entries)+'</div>')+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
  (conf===bundled&&program.materials?'<a class="source" href="'+h(program.materials.url)+'" target="_blank" rel="noreferrer">'+h(program.materials.label)+'</a>':'')+policies+'</footer>';
  if(view==='people'){
    const who=active,cid=conf.id,sessionId=peopleSession;
@@ -458,7 +485,7 @@ function render(){
    explore?.mount($('#explore'),{conference:conf,hotels:travel.filter(x=>x.kind==='hotel'),accountId:who,
      loadPlaces:()=>S.loadPlaces(),add:prefill=>{assertSame(who,cid);manual('activity',null,prefill)}});
  }
- if(focused&&focusId!==undefined&&!sheet.open)Array.from(app.querySelectorAll('[data-do]')).find(x=>x.dataset.do===focused&&x.dataset.id===focusId)?.focus({preventScroll:true});
+ if(focused&&focusId!==undefined&&!sheet.open)Array.from(app.querySelectorAll('[data-do]')).find(x=>x.dataset.do===focused&&x.dataset.id===focusId&&!!x.closest('[data-checkout]')===checkoutFocus)?.focus({preventScroll:true});
  if(previous?.id==='q'&&$('#q')){$('#q').focus({preventScroll:true});$('#q').setSelectionRange(previous.selectionStart,previous.selectionEnd)}
 }
 
@@ -792,7 +819,7 @@ async function act(b){
    const e=currentEvent(id);
    return pick(items.filter(x=>x.kind==='session'&&x.session===e.session&&x.start.slice(0,10)===e.start.slice(0,10)).map(x=>x.id),true);
   }
-  case 'pick-recommended':return pick(filtered().filter(recommended).map(e=>e.id),true);
+  case 'pick-recommended':return pick(filtered(listingRows(page())).map(row=>row.item).filter(recommended).map(e=>e.id),true);
   case 'undo':if(undo)return undo();return;
   case 'day':day=id;rec=false;render();return;
   case 'clear':if(!chosen.size||confirm('Remove all session picks from this conference? Travel and notes will stay.'))return pick([...chosen],false);return;
@@ -810,7 +837,8 @@ async function act(b){
   }
   case 'remove':{
     const e=currentEvent(id);if(e.legacy)return;
-    if(confirm('Delete “'+e.title+'” and any associated notes and files? This cannot be undone.')){
+    const target=e.kind==='hotel'?'the entire stay at “'+e.title+'” (both check-in and checkout)':'“'+e.title+'”';
+    if(confirm('Delete '+target+' and any associated notes and files? This cannot be undone.')){
       await S.remove([id,...records.filter(r=>r.itemId===id&&r.conferenceId===conf.id).map(r=>r.id)]);
       undo=null;await refresh();toast('Entry deleted');
     }return;
