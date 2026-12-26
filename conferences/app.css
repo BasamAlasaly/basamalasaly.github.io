@@ -97,8 +97,11 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 @media screen{
  /* Count the articles only, so session headings never interrupt the stripes. */
  .programGrid .dayblock>.entry{padding-inline:clamp(10px,1.4vw,14px)}
- .programGrid .dayblock>.entry.added{--row-base:color-mix(in srgb,var(--aqua) 48%,var(--bg))}
- .programGrid .dayblock>.entry:nth-of-type(even){background-color:color-mix(in srgb,var(--teal) 6%,var(--row-base,var(--bg)))}
+ .programGrid .dayblock>.entry:nth-of-type(even){background-color:color-mix(in srgb,var(--teal) 6%,var(--bg))}
+ /* Reserve warm highlights for picks. Keep consecutive picks easy to separate. */
+ .programGrid .dayblock>.entry.added{background-color:var(--cream)}
+ .programGrid .dayblock>.entry.added:nth-of-type(even){background-color:#ffe8b5}
+ .programGrid .dayblock>.entry.added+.entry.added{border-top-color:color-mix(in srgb,var(--ink) 35%,var(--cream))}
 }
 .entry.spotlight{animation:entry-arrival 2.5s ease-out}
 .entry.spotlight:focus:not(:focus-visible){outline:none}
