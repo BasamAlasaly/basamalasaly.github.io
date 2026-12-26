@@ -6,6 +6,7 @@ const {parseCents:parse,money}=report;
 const decimal=n=>n==null?'':money(n).replace(/[$,]/g,'');
 const categories=['Meals','Airfare','Lodging','Ground transport','Registration','Supplies','Other'];
 const charges=['tax','fees','tip'];
+const receiptReminder='<p class="small receiptReminder">Keep a separate copy of each receipt in case you need to verify or resubmit an expense.</p>';
 const part=(label,value,extra='')=>'<div class="costPair '+extra+'"><span>'+h(label)+'</span><b>'+h(value)+'</b></div>';
 const amount=(label,name,n,extra='')=>'<label class="field">'+h(label)+'<input inputmode="decimal" autocomplete="off" name="'+name+'" value="'+decimal(n)+'" placeholder="0.00" '+extra+'></label>';
 const action=(key,text,cls='text',id='')=>'<button type="button" class="cpb '+cls+'" data-cost="'+key+'" data-ref="'+h(id)+'">'+h(text)+'</button>';
@@ -54,7 +55,7 @@ function mount(root,context){
       (proposed?'<p>The estimate subtracts only the amounts you assigned. Confirm the arrangement before submitting.</p>':'')+
       (funding.notes?'<p>'+h(funding.notes)+'</p>':'')+'</div>':'')+'</section>'+
     '<section class="costList">'+(lines?'<div class="row costHeading"><h2>Expenses</h2><span class="small">'+
-      (missing?missing+(missing===1?' entry needs a receipt':' entries need receipts'):'Receipts attached to every entry')+'</span></div>'+lines:
+      (missing?missing+(missing===1?' entry without a receipt':' entries without receipts'):'Receipts attached to every entry')+'</span></div>'+lines:
       '<div class="costIntro"><h2>Keep your receipts together</h2><p>Start with a purchase or upload a receipt. You can exclude items, assign optional funding and export a report with the originals.</p></div>')+'</section></div>';
   async function save(writes,removeIds=[],uploads=[],message='Saved'){
     check();
@@ -63,6 +64,37 @@ function mount(root,context){
     check();
     if(sheet.open&&sheet.contains(activeForm))sheet.close();
     await refresh();check();toast(message);
+  }
+  function offerCleanup(fileName,files){
+    const count=files.length+(files.length===1?' receipt file':' receipt files');
+    const local=store.status().mode==='local';
+    // A download click does not establish that the browser saved the ZIP.
+    // Never initiate removal before the user has opened and checked it.
+    context.show('Check your downloaded ZIP',
+      '<form id="receiptCleanup"><p>Open <strong>'+h(fileName)+'</strong> and check that the receipts folder contains all '+count+'. If the download failed, choose Keep receipts.</p>'+
+      '<p>Deleting removes these originals from '+(local?'this browser':'Firebase and your synced devices')+
+      '. Your expense details, notes, funding and downloaded ZIP stay intact. Future reports will show these receipts as missing.</p>'+
+      receiptReminder+'<label class="costCheck"><input type="checkbox" name="verified" required> I opened the ZIP and verified all '+count+'.</label>'+
+      '<div class="bottom"><button type="button" class="cpb secondary" data-do="close">Keep receipts</button>'+
+      '<button type="submit" class="cpb danger" disabled>Delete '+count+'</button></div></form>','','expenseSheet');
+    const form=sheet.querySelector('#receiptCleanup'),error=sheet.querySelector('#err');
+    const verified=form.elements.namedItem('verified'),remove=form.querySelector('[type=submit]');
+    verified.onchange=()=>{remove.disabled=!verified.checked};
+    form.onsubmit=async ev=>{
+      ev.preventDefault();
+      if(!verified.checked||remove.disabled||!sheet.open||!form.isConnected)return;
+      remove.disabled=true;verified.disabled=true;
+      try{
+        check();
+        // saveExpenses checks the original conference snapshot and versions
+        // inside its write transaction. Only IDs packed into this ZIP qualify.
+        await save([],files.map(f=>f.id),[],local?'Receipts deleted from this browser.':'Receipts removed locally. Check sync status for cloud deletion.');
+      }catch(err){
+        if(!form.isConnected)return;
+        error.textContent=err.message;error.hidden=false;
+        verified.checked=false;verified.disabled=false;
+      }
+    };
   }
   function exportDialog(){
     const {show}=context;
@@ -73,6 +105,7 @@ function mount(root,context){
       '<label class="field">Requested by (optional)<input id="costRequester" placeholder="Name for this export only" autocomplete="off"></label>'+
       '<div class="exportPacket"><h3>Reimbursement package</h3>'+
       '<p class="small">The ZIP contains a PDF, Excel workbook and CSV, plus each original receipt in its own file. The reports list the filenames beside the matching expense.</p>'+
+      (receipts.length?receiptReminder+'<label class="costCheck"><input type="checkbox" id="offerCleanup"> Review receipt deletion after ZIP download</label>':'')+
       action('zip','Download package (.zip)','primary')+'</div>'+
       '<div><h3>Report only</h3><div class="row exportFormats">'+action('pdf','PDF','secondary')+action('xlsx','Excel','secondary')+action('csv','CSV','secondary')+'</div></div>'+
       '<p class="small">Reports include your expense notes and exclusions. Downloads stay on this device.</p>'+
@@ -81,7 +114,8 @@ function mount(root,context){
     status.parentElement.addEventListener('click',async ev=>{
       const b=ev.target.closest('[data-cost]');if(!b||b.disabled)return;
       const mode=b.dataset.cost;
-      const buttons=sheet.querySelectorAll('[data-cost], #costRequester');
+      const cleanup=mode==='zip'&&receipts.length>0&&sheet.querySelector('#offerCleanup')?.checked;
+      const buttons=sheet.querySelectorAll('[data-cost], #costRequester, #offerCleanup');
       buttons.forEach(el=>el.disabled=true);
       try{
         const verify=async()=>{
@@ -126,6 +160,7 @@ function mount(root,context){
         await verify();
         download(result,fileName+'.'+mode);
         status.textContent='Download started.';
+        if(cleanup)offerCleanup(fileName+'.zip',files);
       }catch(err){status.textContent='No report downloaded. '+err.message}
       finally{buttons.forEach(el=>el.disabled=false)}
     });
@@ -173,7 +208,7 @@ function editor(ctx,previous,files){
   const groupExcluded=kind=>lines.some(l=>l.kind===kind)&&!lines.some(l=>l.kind===kind&&l.included);
   const checkBox=(key,label,checked)=>'<label class="costCheck"><input type="checkbox" name="'+key+'"'+(checked?' checked':'')+'>'+label+'</label>';
   const fileMarkup=canAttach?'<div class="receiptPicker"><label class="field">Receipts<input type="file" name="receipts" multiple accept="image/*,application/pdf" aria-describedby="receiptPolicy"></label>'+
-    '<div id="receiptList"></div>'+(scan?'<div class="row">'+action('scan','Scan with AI','secondary')+'<span class="small">One receipt, one or more images or PDFs.</span></div>':'')+
+    receiptReminder+'<div id="receiptList"></div>'+(scan?'<div class="row">'+action('scan','Scan with AI','secondary')+'<span class="small">One receipt, one or more images or PDFs.</span></div>':'')+
     '<details class="uploadWarning"><summary id="receiptPolicy">Upload at your own risk<span aria-hidden="true">i</span></summary><p>'+
     (store.status().mode==='local'?'Saved originals stay in this browser.':'Firebase keeps the original files when you save. Only Scan with AI sends newly selected files to OpenAI.')+'</p></details>'+
     '<p id="scanMessage" class="small" role="status"></p></div>':'';
