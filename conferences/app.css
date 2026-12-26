@@ -139,14 +139,14 @@ footer.frame>a:first-of-type{margin-left:auto}
 .field input,.field select,.field textarea{font-weight:400;font-size:1rem;outline-offset:2px;padding:11px;border:1px solid #cbdcd8;background:white;border-radius:10px;width:100%;min-width:0;max-width:100%}
 .field textarea{resize:vertical}
 #journal textarea{min-height:160px}
-.uploadWarning{color:var(--dim);font-size:.865rem;line-height:1.5;overflow-wrap:anywhere}
-.uploadWarning>summary{display:flex;width:fit-content;max-width:100%;align-items:center;gap:6px;min-height:38px;cursor:pointer;list-style:none;border-radius:4px;font-size:.82rem;touch-action:manipulation}
-.uploadWarning>summary::-webkit-details-marker{display:none}
-.uploadWarning>summary span{display:grid;place-items:center;flex:none;width:15px;height:15px;border:1.3px solid currentColor;border-radius:50%;font:600 11px/1 Arial,sans-serif}
-.uploadWarning>summary:hover,.uploadWarning>summary:focus-visible,.uploadWarning[open]>summary{color:var(--teal)}
-.uploadWarning[open]>summary span{color:white;background:var(--teal);border-color:var(--teal)}
-.uploadWarning>p+p{margin-top:6px}
-.uploadWarning a{color:var(--pine);text-underline-offset:3px}
+:is(.uploadWarning,.deviceNotice){color:var(--dim);font-size:.865rem;line-height:1.5;overflow-wrap:anywhere}
+:is(.uploadWarning,.deviceNotice)>summary{display:flex;width:fit-content;max-width:100%;align-items:center;gap:6px;min-height:38px;cursor:pointer;list-style:none;border-radius:4px;font-size:.82rem;touch-action:manipulation}
+:is(.uploadWarning,.deviceNotice)>summary::-webkit-details-marker{display:none}
+:is(.uploadWarning,.deviceNotice)>summary span{display:grid;place-items:center;flex:none;width:15px;height:15px;border:1.3px solid currentColor;border-radius:50%;font:600 11px/1 Arial,sans-serif}
+:is(.uploadWarning,.deviceNotice)>summary:hover,:is(.uploadWarning,.deviceNotice)>summary:focus-visible,:is(.uploadWarning,.deviceNotice)[open]>summary{color:var(--teal)}
+:is(.uploadWarning,.deviceNotice)[open]>summary span{color:white;background:var(--teal);border-color:var(--teal)}
+:is(.uploadWarning,.deviceNotice)>p+p{margin-top:6px}
+:is(.uploadWarning,.deviceNotice) a{color:var(--pine);text-underline-offset:3px}
 .assistant .uploadWarning{margin-top:3px}
 #journal .uploadWarning{margin-top:-12px}
 #journal #files:empty{display:none}
@@ -311,7 +311,8 @@ body:has(dialog[open]){overflow:hidden}
 .features li::marker{color:#b53c20;font-size:1em}
 .features li+li{margin-top:10px}
 .gate .small{max-width:31rem;line-height:1.55;margin-top:18px}
-.gate .small+.small{margin-top:6px}
+.gate .deviceNotice{max-width:31rem;margin-top:3px}
+.gate .deviceNotice summary{font-weight:560;color:var(--pine)}
 .gateStatus{margin-bottom:14px;color:var(--dim)}
 .library{width:min(92%,870px);margin:clamp(50px,9vh,110px) auto 96px}
 .conferenceList{list-style:none;margin:34px 0 27px;padding:0;border-top:1.5px solid var(--ink)}

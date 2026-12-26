@@ -55,6 +55,8 @@ const themeButton=()=>btn('themes','Theme','text themeButton','','theme','aria-l
 const accountButton=()=>btn('account','','square','','account','aria-label="Account and settings" title="Account and settings"');
 const wordmark='<span class="wordmark"><img src="mark.svg" width="27" height="30" alt="">Conference Planner</span>';
 const support='<a class="source" href="mailto:contact@basamalasaly.com">Contact support</a>';
+const syncMessage='Your itinerary, notes and attachments sync across devices when you sign in with the same Google account.';
+const offlineMessage='This browser saves a copy of your planner so you can use it without an internet connection. Signing out hides your planner but leaves the saved copy on this device.';
 function signInPage(s){
  const standard=!s.signedIn&&s.message==='Sign in with Google to access your conferences.';
  const action=s.signedIn?btn('logout','Sign out','secondary'):btn('login','Sign in with Google','primary');
@@ -63,11 +65,12 @@ function signInPage(s){
    '<ul class="features"><li>Import a program from a link, PDF or screenshots.</li>'+
    '<li>Build your itinerary and spot overlapping sessions.</li>'+
    '<li>Keep flights, hotel stays and activities on the same schedule.</li>'+
-   '<li>Save notes, photos and handouts with each session.</li></ul>'+
+   '<li>Save notes, photos and handouts with each session.</li>'+
+   '<li>Check your schedule offline. Changes sync when you reconnect.</li></ul>'+
    (standard?'':'<p role="status" class="gateStatus">'+h(s.message)+'</p>')+
    '<div class="row">'+action+(standard?'':btn('retry','Retry','text'))+'</div>'+
-   '<p class="small">Anyone with a verified Google account can start a personal planner. Your itinerary, notes and attachments sync across devices when you sign in with the same account.</p>'+
-   '<p class="small">Use a trusted device. Offline copies stay in this browser after sign-out.</p></section>'+
+   '<p class="small">Anyone with a verified Google account can use the planner. '+syncMessage+'</p>'+
+   '<details class="deviceNotice"><summary>Use a trusted device<span aria-hidden="true">i</span></summary><p>'+offlineMessage+'</p></details></section>'+
    '<img class="pass" src="pass.svg" alt=""></main>'+
    '<footer class="frame">'+support+policies+'</footer></div>';
 }
@@ -469,7 +472,7 @@ function account(){
  show(local?'Device storage':s.admin?'Organizer settings':'Account & privacy',
  (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+btn('themes','Conference theme','text','','theme')+'<p>'+h(s.message)+'</p><p class="small">'+(local?
  'This copy saves your planner and full-quality files in this browser only. Clearing site data or changing browser profiles can remove access. Save a copy of important notes and the calendar before traveling. Usage reporting is off.':
- 'Your itinerary, notes and attachments sync across devices when you sign in with the same account. Offline copies remain on this device, including after sign-out. Only use a trusted device. The project owner can administer stored data through Firebase.')+'</p>'+
+ syncMessage+'</p><p class="small">'+offlineMessage+' The project owner can administer stored data through Firebase.')+'</p>'+
  (!local?'<p class="small">'+(s.admin?'Organizer activity is excluded from attendee reports.':'Sharing activity is optional. You can review or remove your report at any time.')+'</p>'+btn('metrics',s.admin?'Attendee insights':'Activity sharing','secondary')+'<a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>':''),
  local?btn('close','Done','primary'):btn('retry','Sync again','text')+btn('logout','Sign out','secondary'));
 }
