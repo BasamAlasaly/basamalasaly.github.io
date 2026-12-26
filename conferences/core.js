@@ -99,25 +99,13 @@ function ics(events,conf){
   for(const e of [...new Map(events.map(e=>[e.id,e])).values()].sort((a,b)=>start(a)-start(b))){
     if(eventError(e))throw Error('Review the dates for '+e.title+' before exporting.');
     const desc=[e.session,e.authors,e.organizers,e.description,e.detail,e.link,e.start.replace('T',' ')+' '+e.zone+(e.end?' – '+e.end.replace('T',' ')+' '+(e.endZone||e.zone):'')].filter(Boolean).join('\n\n');
-    const stable=e.legacy?'psb2027-'+e.legacy+'@81bc615b3f844419b82c.psb-planner.local':e.id+'@conference-planner.local';
+    const stable=e.calendarUid||e.id+'@conference-planner.local';
     parts.push('BEGIN:VEVENT','UID:'+quote(stable),'DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(start(e)));
     if(e.end)parts.push('DTEND:'+stamp(end(e)));
     if(e.kind==='hotel')parts.push('TRANSP:TRANSPARENT');
     parts.push('SUMMARY:'+quote(e.title),'LOCATION:'+quote(e.location||''),'DESCRIPTION:'+quote(desc),'END:VEVENT');
   }
   return [...parts,'END:VCALENDAR'].map(fold).join('\r\n')+'\r\n';
-}
-const psb={recordType:'conference',id:'psb2027',title:'PSB 2027',full:'Pacific Symposium on Biocomputing',location:'Big Island, Hawaiʻi',start:'2027-01-03',end:'2027-01-07',zone:'Pacific/Honolulu'};
-function seed(program){
-  const local=(d,t)=>t==null?'':'2027-01-'+String(d).padStart(2,'0')+'T'+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
-  return program.events.filter(e=>e.kind!=='Flight').map(e=>{
-    const block=program.sessions[e.session],group=block?'Session '+e.session+' · '+block.title:'';
-    const title=e.kind==='Introduction'?'Session '+e.session+' introduction':e.kind==='Discussion'?'Discussion · '+e.title:e.title;
-    const link=e.kind==='Posters'?'https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html':e.kind==='Workshop'?'https://psb.stanford.edu/workshop/':e.kind==='Keynote'?'https://psb.stanford.edu/keynote/':'https://psb.stanford.edu/schedule/schedule.pdf';
-    return {id:'psb-'+e.id,legacy:e.id,recordType:'item',conferenceId:psb.id,title,kind:'session',
-      type:e.workshop?'Workshop '+e.workshop:e.kind,location:e.location,start:local(e.day,e.start),end:local(e.day,e.end),zone:psb.zone,endZone:psb.zone,
-      authors:e.people||'',session:group,organizers:block?.organizers||'',group:e.session||0,parent:e.parent?'psb-'+e.parent:'',detail:e.note||'',description:e.description||'',recommend:e.pick||'',link:e.link||link};
-  });
 }
 const copyFields=(obj,names)=>Object.fromEntries(names.map(k=>[k,typeof obj[k]==='string'?obj[k].trim():'']));
 function createRecords(mode,proposal,conf,existing){
@@ -144,5 +132,5 @@ function createRecords(mode,proposal,conf,existing){
   if(!rows.length)throw Error('No new entries. Check for duplicates or edit an existing item.');
   return rows;
 }
-window.TripCore=Object.freeze({instant,start,end,clock,tz,zoneOffset,zoneOptions,showZoneOffsets,dateLabel,esc,eventError,conflict,uid,ics,psb,seed,createRecords,link});
+window.TripCore=Object.freeze({instant,start,end,clock,tz,zoneOffset,zoneOptions,showZoneOffsets,dateLabel,esc,eventError,conflict,uid,ics,createRecords,link});
 })();

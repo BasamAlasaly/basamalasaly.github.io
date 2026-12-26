@@ -4,7 +4,7 @@ const S=window.TripStore,C=window.TripCore,config=window.PLANNER_CONFIG;
 const explore=(config.firebase&&config.placesEnabled&&window.TripNearby)||window.TripExplore;
 const {esc:h,dateLabel,clock,tz,start,end,uid}=C;
 const $=s=>document.querySelector(s), app=$('#app'), sheet=$('#sheet');
-const samples=C.seed(program), labels={program:'Program',schedule:'My itinerary',travel:'Travel',explore:'Explore',notes:'Notes',expenses:'Expenses'};
+const bundled=program.conference, samples=program.seed(), labels={program:'Program',schedule:'My itinerary',travel:'Travel',explore:'Explore',notes:'Notes',expenses:'Expenses'};
 const typeName={session:'Session',flight:'Flight',hotel:'Hotel',activity:'Activity',other:'Other'};
 const paths={
   forward:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7 7-7-7 7-7',
@@ -41,7 +41,7 @@ const op=(value,label,sel)=>'<option value="'+h(value)+'" '+(value===sel?'select
 const fmtDay=s=>dateLabel(s);
 const dateRange=c=>fmtDay(c.start)+(c.start.slice(0,4)!==c.end.slice(0,4)?', '+c.start.slice(0,4):'')+(c.end!==c.start?' – '+fmtDay(c.end):'')+', '+c.end.slice(0,4);
 const settings=(k,val)=>{try{if(val!==undefined)localStorage.setItem(k,val);return localStorage.getItem(k)}catch{return null}};
-let records=[],confs=[],conf=C.psb,items=[],plans=[],travel=[],notes=[],chosen=new Set(),map=new Map(),day='',query='',type='',rec=false,more=new Map(),all=false,epoch=0,active='',timer,selKey='',modalURLs=[],undo=null;
+let records=[],confs=[],conf=bundled,items=[],plans=[],travel=[],notes=[],chosen=new Set(),map=new Map(),day='',query='',type='',rec=false,more=new Map(),all=false,epoch=0,active='',timer,selKey='',modalURLs=[],undo=null;
 const page=()=>Object.hasOwn(labels,location.hash.slice(1))?location.hash.slice(1):'home';
 // Keep the original storage keys so existing theme selections survive a rename.
 const themeOptions={
@@ -58,7 +58,9 @@ let themeChoice='auto',observerExpanded=false;
 const themeKey=()=> 'planner:theme:'+active;
 function resolvedTheme(){
  if(!ready()||page()==='home')return 'neutral';
- return themeChoice==='auto'?(conf.id===C.psb.id?'hawaii':'paper'):themeChoice;
+ if(themeChoice!=='auto')return themeChoice;
+ const key=conf.defaultTheme;
+ return typeof key==='string'&&key!=='auto'&&Object.hasOwn(themeOptions,key)?key:'paper';
 }
 function themes(){
  const choices=Object.entries(themeOptions).map(([key,[name,description]])=>
@@ -66,7 +68,7 @@ function themes(){
    '<span aria-hidden="true" class="sample '+key+'"></span><span class="themeCaption"><strong>'+name+'</strong><small>'+description+'</small></span>'+
    (key===themeChoice?'<span class="themeCheck" aria-hidden="true">'+icon('check')+'</span>':'')+'</button>').join('');
  show('Conference theme','<p class="small">Choose a look for all your conferences in this browser.</p><div class="themeOptions">'+choices+
-   '</div><p class="small">Automatic uses Coast for PSB 2027 and Paper for other conferences. Home and sign-in stay neutral.</p>','','themeSheet');
+   '</div><p class="small">Automatic uses each conference’s default theme. Home and sign-in stay neutral.</p>','','themeSheet');
 }
 const themeButton=()=>btn('themes','Theme','text themeButton','','theme','aria-label="Conference theme" title="Conference theme"');
 const syncLabels={
@@ -157,14 +159,14 @@ function download(blob,name){const url=URL.createObjectURL(blob),a=document.crea
 function switchConference(id){
  decisionDialog?.close('cancel');
  explore?.reset();
- observerExpanded=false;settings(selKey,id);conf=confs.find(c=>c.id===id)||C.psb;
+ observerExpanded=false;settings(selKey,id);conf=confs.find(c=>c.id===id)||bundled;
  day='';query='';type='';rec=false;more.clear();undo=null;
 }
 function index(){
- confs=[C.psb,...records.filter(r=>r.recordType==='conference').sort((a,b)=>a.start.localeCompare(b.start))];
- conf=confs.find(c=>c.id===(settings(selKey)||conf.id))||C.psb;
+ confs=[bundled,...records.filter(r=>r.recordType==='conference').sort((a,b)=>a.start.localeCompare(b.start))];
+ conf=confs.find(c=>c.id===(settings(selKey)||conf.id))||bundled;
  const group=records.filter(r=>r.conferenceId===conf.id);
- map=new Map((conf.id===C.psb.id?samples:[]).map(x=>[x.id,x]));
+ map=new Map((conf.id===bundled.id?samples:[]).map(x=>[x.id,x]));
  for(const r of group.filter(x=>x.recordType==='item'))map.set(r.id,r);
  items=[...map.values()].sort((a,b)=>start(a)-start(b));
  chosen=new Set(group.filter(x=>x.recordType==='pick'&&map.has(x.itemId)).map(r=>r.itemId));
@@ -182,13 +184,13 @@ async function refresh(){
    explore?.reset();
    if(sheet.open)sheet.close();document.querySelector('dialog.assistant')?.close();
    clearTimeout(timer);$('#snack').hidden=true;$('#snack').innerHTML='';
-   active=identity;records=[];conf=C.psb;selKey='planner:active:'+identity;
+   active=identity;records=[];conf=bundled;selKey='planner:active:'+identity;
    const preference=settings(themeKey());
    themeChoice=Object.hasOwn(themeOptions,preference)?preference:'auto';observerExpanded=false;
    all=settings('planner:expand:'+identity)==='1';more.clear();day='';query='';type='';rec=false;undo=null;
  }
  window.TripMetrics?.sync();
- if(!ready()){map.clear();items=[];travel=[];notes=[];plans=[];chosen.clear();confs=[];conf=C.psb;$('#snack').hidden=true;render();return}
+ if(!ready()){map.clear();items=[];travel=[];notes=[];plans=[];chosen.clear();confs=[];conf=bundled;$('#snack').hidden=true;render();return}
  const rows=await S.list();if(n!==epoch)return;
  records=rows;index();render();
 }
@@ -201,17 +203,11 @@ function details(e){
 }
 // Index the shortcuts by stable program IDs. All timing and location
 // information comes from the same records used by the itinerary.
-const observerStops=new Map([
-  ['psb-s3-paper-1', ['Ambient AI scribes','Basam Alasaly']],
-  ['psb-s3-discussion', ['Observer Consortium','Session 3 discussion']],
-  ['psb-poster-29', ['WATCH-SS','Matthew Hill']],
-  ['psb-poster-18', ['Clinical notes','Aishwarya Raj']],
-  ['psb-poster-104', ['MedVidDeID','Sriharsha Mopidevi']]
-]);
-const isObserver=e=>conf.id===C.psb.id&&e?.legacy&&observerStops.has(e.id);
+const observerStops=program.observerStops||new Map();
+const isObserver=e=>conf.id===bundled.id&&e?.legacy&&observerStops.has(e.id);
 const recommended=e=>isObserver(e)||!!e.recommend;
 function observerPanel(){
- if(page()!=='program'||conf.id!==C.psb.id)return '';
+ if(page()!=='program'||conf.id!==bundled.id)return '';
  const events=items.filter(isObserver);
  if(!events.length)return '';
  const complete=events.every(e=>chosen.has(e.id));
@@ -226,7 +222,7 @@ function observerPanel(){
      '<strong>'+h(title)+'</strong><span>'+h(who)+'</span><small><b>'+h(time)+'</b> '+h(e.location)+'</small>'+icon(added?'check':'down')+'</button>';
  }).join('');
  const toggle=btn('observer-toggle',events.length+' events','text','','down','aria-controls="observerList" aria-expanded="'+observerExpanded+'"');
- return '<section class="observerPanel'+(observerExpanded?' unfold':'')+'" aria-label="Observer at PSB"><div class="observerHead"><div><h3>Observer</h3><small>'+h(date)+'</small></div>'+toggle+add+'</div><div class="observerList" id="observerList">'+links+'</div></section>';
+ return '<section class="observerPanel'+(observerExpanded?' unfold':'')+'" aria-label="'+h(program.observerLabel||'Observer')+'"><div class="observerHead"><div><h3>Observer</h3><small>'+h(date)+'</small></div>'+toggle+add+'</div><div class="observerList" id="observerList">'+links+'</div></section>';
 }
 function spotlight(id){
  if(page()!=='program'||!isObserver(map.get(id)))return;
@@ -310,7 +306,7 @@ function render(){
  '<main class="frame grid '+view+'Grid" id="main">'+(view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+(s.admin?'':insights)+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
  (view==='program'?btn('manual-session','Add event','text','','plus'):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
  '<div id="listing">'+listHTML()+'</div>')+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+(s.admin?insights:'')+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
- (conf.id===C.psb.id?'<a class="source" href="https://psb.stanford.edu/conference-materials/" target="_blank" rel="noreferrer">Official PSB materials</a>':'')+policies+'</footer>';
+ (conf===bundled&&program.materials?'<a class="source" href="'+h(program.materials.url)+'" target="_blank" rel="noreferrer">'+h(program.materials.label)+'</a>':'')+policies+'</footer>';
  if(view==='expenses'){
    const who=active,cid=conf.id;
    window.TripExpenses.mount($('#expenseLedger'),{
@@ -651,7 +647,7 @@ async function act(b){
   case 'day':day=id;rec=false;render();return;
   case 'clear':if(!chosen.size||confirm('Remove all session picks from this conference? Travel and notes will stay.'))return pick([...chosen],false);return;
   case 'spot':return spotlight(id);
-  case 'pick-observer':if(page()==='program'&&conf.id===C.psb.id)return pick(items.filter(isObserver).map(e=>e.id),true);return;
+  case 'pick-observer':if(page()==='program'&&conf.id===bundled.id)return pick(items.filter(isObserver).map(e=>e.id),true);return;
   case 'details':more.set(id,!isOpen(id));render();return;
   case 'expand':all=!all;more.clear();settings('planner:expand:'+active,all?'1':'0');render();return;
   case 'rec':{const next=!rec;reset();rec=next;render();return}
@@ -703,8 +699,8 @@ window.addEventListener('hashchange',()=>{
 async function launch(){
  await S.init({...config,onChange:()=>{updateSyncStatus();refresh().catch(problem)},onStatus:updateSyncStatus});
  if(S.status().mode==='local'&&!settings('planner:migrated:1')){
-   let saved;try{saved=JSON.parse(settings('psb2027:personal-schedule:1')||'[]')}catch{}
-   const rows=samples.filter(e=>Array.isArray(saved)&&saved.includes(e.legacy)).map(e=>pickData(e.id,C.psb.id));
+   let saved;try{saved=JSON.parse(program.previousScheduleKey&&settings(program.previousScheduleKey)||'[]')}catch{}
+   const rows=samples.filter(e=>Array.isArray(saved)&&saved.includes(e.legacy)).map(e=>pickData(e.id,bundled.id));
    if(rows.length)await S.save(rows);
    settings('planner:migrated:1','1');
  }

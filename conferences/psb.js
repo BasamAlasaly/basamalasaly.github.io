@@ -1326,3 +1326,27 @@ const program = {
       e.note = [e.note, e.pick].filter(Boolean).join('\n');
   }
 })();
+
+// Presentation defaults and legacy identifiers belong to this program only.
+program.conference={defaultTheme:'hawaii',recordType:'conference',id:'psb2027',title:'PSB 2027',full:'Pacific Symposium on Biocomputing',location:'Big Island, Hawaiʻi',start:'2027-01-03',end:'2027-01-07',zone:'Pacific/Honolulu'};
+program.materials={label:'Official PSB materials',url:'https://psb.stanford.edu/conference-materials/'};
+program.observerLabel='Observer at PSB';
+program.previousScheduleKey='psb2027:personal-schedule:1';
+program.observerStops=new Map([
+  ['psb-s3-paper-1', ['Ambient AI scribes','Basam Alasaly']],
+  ['psb-s3-discussion', ['Observer Consortium','Session 3 discussion']],
+  ['psb-poster-29', ['WATCH-SS','Matthew Hill']],
+  ['psb-poster-18', ['Clinical notes','Aishwarya Raj']],
+  ['psb-poster-104', ['MedVidDeID','Sriharsha Mopidevi']]
+]);
+program.seed=function(){
+  const local=(d,t)=>t==null?'':program.conference.start.slice(0,8)+String(d).padStart(2,'0')+'T'+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+  return program.events.filter(e=>e.kind!=='Flight').map(e=>{
+    const block=program.sessions[e.session],group=block?'Session '+e.session+' · '+block.title:'';
+    const title=e.kind==='Introduction'?'Session '+e.session+' introduction':e.kind==='Discussion'?'Discussion · '+e.title:e.title;
+    const link=e.kind==='Posters'?'https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html':e.kind==='Workshop'?'https://psb.stanford.edu/workshop/':e.kind==='Keynote'?'https://psb.stanford.edu/keynote/':'https://psb.stanford.edu/schedule/schedule.pdf';
+    return {id:'psb-'+e.id,legacy:e.id,calendarUid:'psb2027-'+e.id+'@81bc615b3f844419b82c.psb-planner.local',recordType:'item',conferenceId:program.conference.id,title,kind:'session',
+      type:e.workshop?'Workshop '+e.workshop:e.kind,location:e.location,start:local(e.day,e.start),end:local(e.day,e.end),zone:program.conference.zone,endZone:program.conference.zone,
+      authors:e.people||'',session:group,organizers:block?.organizers||'',group:e.session||0,parent:e.parent?'psb-'+e.parent:'',detail:e.note||'',description:e.description||'',recommend:e.pick||'',link:e.link||link};
+  });
+};
