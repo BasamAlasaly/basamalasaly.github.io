@@ -93,6 +93,12 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 .entry{display:grid;grid-template-columns:93px minmax(0,1fr) auto;gap:18px;align-items:start;background:transparent;padding:19px 4px 13px;border-top:1px solid var(--line);overflow-wrap:anywhere;scroll-margin-top:15vh}
 .daytitle+.entry,.daytitle+.blockhead{border-top-color:var(--ink)}
 .entry.added{background:color-mix(in srgb,var(--aqua) 48%,transparent);box-shadow:inset 3px 0 var(--teal);padding-inline:14px}
+@media screen{
+ /* Count the articles only, so session headings never interrupt the stripes. */
+ .programGrid .dayblock>.entry{padding-inline:clamp(10px,1.4vw,14px)}
+ .programGrid .dayblock>.entry.added{--row-base:color-mix(in srgb,var(--aqua) 48%,var(--bg))}
+ .programGrid .dayblock>.entry:nth-of-type(even){background-color:color-mix(in srgb,var(--teal) 6%,var(--row-base,var(--bg)))}
+}
 .entry.spotlight{animation:entry-arrival 2.5s ease-out}
 .entry.spotlight:focus:not(:focus-visible){outline:none}
 @keyframes entry-arrival{
