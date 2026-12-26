@@ -56,7 +56,7 @@ const accountButton=()=>btn('account','','square','','account','aria-label="Acco
 const wordmark='<span class="wordmark"><img src="mark.svg" width="27" height="30" alt="">Conference Planner</span>';
 const support='<a class="source" href="mailto:contact@basamalasaly.com">Contact support</a>';
 const syncMessage='Your itinerary, notes and attachments sync across devices when you sign in with the same Google account.';
-const offlineMessage='This browser saves a copy of your planner so you can use it without an internet connection. Signing out hides your planner but leaves the saved copy on this device.';
+const offlineMessage='While you’re signed in, this browser keeps an offline copy even if you close the tab. Signing out clears that copy. If anything hasn’t synced, we’ll warn you first. Sign back in to restore your synced planner.';
 function signInPage(s){
  const standard=!s.signedIn&&s.message==='Sign in with Google to access your conferences.';
  const action=s.signedIn?btn('logout','Sign out','secondary'):btn('login','Sign in with Google','primary');
@@ -67,8 +67,9 @@ function signInPage(s){
    '<li>Keep flights, hotel stays and activities on the same schedule.</li>'+
    '<li>Save notes, photos and handouts with each session.</li>'+
    '<li>Check your schedule offline. Changes sync when you reconnect.</li></ul>'+
-   (standard?'':'<p role="status" class="gateStatus">'+h(s.message)+'</p>')+
-   '<div class="row">'+action+(standard?'':btn('retry','Retry','text'))+'</div>'+
+   (s.closing?'<p role="status" class="gateStatus">Clearing your offline copy… Keep this tab open.</p>':
+     (standard?'':'<p role="status" class="gateStatus">'+h(s.message)+'</p>')+
+     '<div class="row">'+action+(standard?'':btn('retry','Retry','text'))+'</div>')+
    '<p class="small">Anyone with a verified Google account can use the planner. '+syncMessage+'</p>'+
    '<details class="deviceNotice"><summary>Use a trusted device<span aria-hidden="true">i</span></summary><p>'+offlineMessage+'</p></details></section>'+
    '<img class="pass" src="pass.svg" alt=""></main>'+
@@ -111,7 +112,7 @@ function show(title,content,actions='',className=''){
 sheet.addEventListener('close',()=>{if(sheet.open)return;modalURLs.forEach(x=>URL.revokeObjectURL(x));modalURLs=[];sheet.innerHTML=''});
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function switchConference(id){
- conflictDialog?.close('cancel');
+ decisionDialog?.close('cancel');
  window.TripExplore?.reset();
  observerExpanded=false;settings(selKey,id);conf=confs.find(c=>c.id===id)||C.psb;
  day='';query='';type='';rec=false;more.clear();undo=null;
@@ -133,10 +134,11 @@ const filesFor=id=>records.filter(r=>r.recordType==='file'&&r.itemId===id);
 function ready(){const s=S.status();return s.mode==='local'||!!s.user}
 async function refresh(){
  const n=++epoch, s=S.status(),identity=s.user?.uid||(s.mode==='local'?'local':'');
+ if(active!==identity||(!s.signedIn&&s.mode==='cloud'))decisionDialog?.close('cancel');
  if(active!==identity){
-   conflictDialog?.close('cancel');
    window.TripExplore?.reset();
    if(sheet.open)sheet.close();document.querySelector('dialog.assistant')?.close();
+   clearTimeout(timer);$('#snack').hidden=true;$('#snack').innerHTML='';
    active=identity;records=[];conf=C.psb;selKey='planner:active:'+identity;
    const preference=settings(themeKey());
    themeChoice=Object.hasOwn(themeOptions,preference)?preference:'auto';observerExpanded=false;
@@ -285,19 +287,35 @@ function visit(p){
 function assertSame(who,cid){
  if(!ready()||who!==active||conf.id!==cid)throw Error('Your account or conference changed. Reopen the item.');
 }
-// This dialog sits above the editor or assistant so cancelling keeps the draft.
-let conflictDialog=null;
-function conflictPrompt(added,existing,parallel){
- const d=conflictDialog=document.createElement('dialog');
- d.className='conflictDialog';
- d.setAttribute('aria-labelledby','conflictTitle');
+// Keep the underlying editor or account sheet intact when a decision is cancelled.
+let decisionDialog=null;
+function decide(kind,body){
+ const d=decisionDialog=document.createElement('dialog');
+ d.className='decisionDialog '+kind+'Dialog';
+ d.setAttribute('aria-labelledby',kind+'Title');
+ if(kind==='signOut'){
+   d.setAttribute('role','alertdialog');
+   d.setAttribute('aria-describedby','signOutWarning');
+ }
+ d.innerHTML=body;
+ document.body.append(d);
+ return new Promise(resolve=>{
+   d.addEventListener('close',()=>{
+     d.remove();
+     if(decisionDialog===d)decisionDialog=null;
+     resolve(d.returnValue);
+   },{once:true});
+   d.showModal();
+ });
+}
+async function conflictPrompt(added,existing,parallel){
  const list=(title,events)=>'<h3>'+title+'</h3><ul>'+events.map(e=>{
    const from=tz(e.start,e.zone),to=e.end?tz(e.end,e.endZone||e.zone):from;
    const when=fmtDay(e.start)+' · '+clock(e.start)+(from===to?'':' '+from)+
      (e.end?' – '+(e.end.slice(0,10)===e.start.slice(0,10)?'':fmtDay(e.end)+' · ')+clock(e.end):'')+' '+to;
    return '<li><strong>'+h(e.title)+'</strong><span>'+h(when)+'</span></li>';
  }).join('')+'</ul>';
- d.innerHTML='<h2 id="conflictTitle">Schedule overlap</h2><div class="conflictEvents">'+
+ const choice=await decide('conflict','<h2 id="conflictTitle">Schedule overlap</h2><div class="conflictEvents">'+
    list('New selection',added)+
    (existing.length?list('Already on your itinerary',existing):'')+'</div>'+
    (parallel?'<p>Some new events overlap each other. Continuing keeps all of them.</p>':'')+
@@ -305,16 +323,8 @@ function conflictPrompt(added,existing,parallel){
      (existing.some(e=>e.kind!=='session')?' You can restore bookings and activities in Travel.':'')+'</p>':'')+
    '<form method="dialog"><button class="cpb text" value="cancel" autofocus>Cancel</button>'+
    (existing.length?'<button class="cpb secondary" value="replace">Replace existing</button>':'')+
-   '<button class="cpb primary" value="add">Add anyway</button></form>';
- document.body.append(d);
- return new Promise(resolve=>{
-   d.addEventListener('close',()=>{
-     d.remove();
-     if(conflictDialog===d)conflictDialog=null;
-     resolve(d.returnValue==='replace'?existing:d.returnValue==='add'?[]:null);
-   },{once:true});
-   d.showModal();
- });
+   '<button class="cpb primary" value="add">Add anyway</button></form>');
+ return choice==='replace'?existing:choice==='add'?[]:null;
 }
 async function savePlans(rows,incoming,who,cid){
  const pending=new Set(incoming.map(e=>e.id)), affected=new Set(), displaced=[];
@@ -477,6 +487,33 @@ function account(){
  local?btn('close','Done','primary'):btn('retry','Sync again','text')+btn('logout','Sign out','secondary'));
 }
 
+let signingOut=false;
+async function signOut(button){
+ if(signingOut)return;
+ signingOut=true;button.disabled=true;
+ try{
+   let retry=false;
+   const done=await S.logout(async ({pending,uploads,offline})=>{
+     const title=pending===1?'1 change hasn’t synced':pending+' changes haven’t synced';
+     const files=uploads?'This includes '+uploads+(uploads===1?' file upload. ':' file uploads. '):'';
+     const choice=await decide('signOut','<h2 id="signOutTitle">'+h(title)+'</h2>'+
+       '<p id="signOutWarning">'+h(files)+'Signing out now clears your offline copy. Any changes that haven’t synced could be lost.'+
+       (offline?' Stay signed in and reconnect to sync.':'')+'</p>'+
+       '<form method="dialog"><button class="cpb primary" value="cancel" autofocus>Stay signed in</button>'+
+       (offline?'':'<button class="cpb secondary" value="retry">Retry sync</button>')+
+       '<button class="cpb danger text" value="discard">Discard unsynced changes and sign out</button></form>');
+     retry=choice==='retry';
+     return choice==='discard';
+   });
+   if(!done&&retry&&S.status().signedIn){
+     if(sheet.open)sheet.close();
+     await S.retry();toast('Sync requested. You’re still signed in.');
+   }
+ }catch(error){
+   show('Sign-out issue','<p role="alert">'+h(error.message||'Could not finish signing out. Please try again.')+'</p>',btn('close','Close','primary'));
+ }finally{signingOut=false;button.disabled=false}
+}
+
 
 const pickData=(itemId,conferenceId=conf.id)=>({id:'p-'+itemId,itemId,conferenceId,recordType:'pick'});
 async function pick(ids,add,allowUndo=true){
@@ -513,7 +550,7 @@ async function act(b){
  if(action==='close'){sheet.close();return}
  if(action==='login')return S.login();
  if(action==='retry'){if(sheet.open)sheet.close();return S.retry()}
- if(action==='logout'){if(sheet.open)sheet.close();return S.logout()}
+ if(action==='logout')return signOut(b);
  if(!ready())return;
  switch(action){
   case 'account':return account();
@@ -594,7 +631,7 @@ app.addEventListener('change',ev=>{
  if(ev.target.id==='type'){type=ev.target.value;render()}
 });
 window.addEventListener('hashchange',()=>{
- conflictDialog?.close('cancel');
+ decisionDialog?.close('cancel');
  if(sheet.open)sheet.close();
  if(page()!=='explore')window.TripExplore?.reset();
  reset();render();track('view');window.scrollTo(0,0);

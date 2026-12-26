@@ -21,6 +21,7 @@
     const now = store().status(), key = stateKey(now);
     if (!state || state.key !== key) {
       if (panel?.open) panel.close();
+      if (panel) panel.querySelector('#tm-body').innerHTML = '';
       state = {key, reports:[], loaded:false, error:'', busy:false, optedOut:false,
         sequence:Promise.resolve(), wasOnline:now.online};
     }
