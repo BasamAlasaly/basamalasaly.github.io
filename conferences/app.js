@@ -419,7 +419,7 @@ function eventCard(e,clashes,endpoint){
  const where=e.location?'<span class="where">'+icon('pin')+h(e.location)+'</span>':'';
  const choose=isTrip?btn('edit','Update','secondary',id,'spark'):btn('pick',picked?'Added':'Add',picked?'primary':'secondary',id,picked?'check':'plus','aria-label="'+h((picked?'Remove ':'Add ')+e.title)+'" aria-pressed="'+picked+'"');
  const times=isTrip?journey(e,endpoint):'';
- const time=e.start&&'<div class="time">'+(rec?'<small class="matchDay">'+fmtDay(e.start)+'</small>':'')+'<b>'+clock(e.start)+'</b>'+(e.end?'<span>'+clock(e.end)+(e.end.slice(0,10)!==e.start.slice(0,10)?' · '+fmtDay(e.end):'')+'</span>':'')+'<small>'+h(tz(e.start,e.zone))+'</small></div>';
+ const time=e.start&&'<div class="time"><b>'+clock(e.start)+'</b>'+(e.end?'<span>'+clock(e.end)+(e.end.slice(0,10)!==e.start.slice(0,10)?' · '+fmtDay(e.end):'')+'</span>':'')+'<small>'+h(tz(e.start,e.zone))+'</small></div>';
  const flag=isTrip&&e.excludedFromItinerary?'<div class="overlap">Off itinerary · '+btn('restore','Restore to itinerary','text',id)+'</div>':
    clashes.length?'<div class="overlap">Overlaps '+h(clashes.map(v=>v.title).join(', '))+'</div>':'';
  return '<article class="entry'+(picked?' added':'')+(isTrip?' booking':'')+'" data-item="'+h(id)+'"'+(endpoint==='checkout'?' data-checkout':'')+'>'+(isTrip?'':time)+'<div class="body"><div class="tagline"><span class="tag">'+h(badge)+'</span>'+info+where+'</div><h3>'+h(e.title)+'</h3>'+times+
@@ -437,38 +437,36 @@ function filtered(rows){
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
  return rows.filter(({item:e,date})=>(!day||date===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||matchFor(e))&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,rec&&matchFor(e)?.reason||'',noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
 }
-function forYouList(rows){
+function forYouHeader(count){
  const state=suggestions.state;
- const groups=[[],[]];
- for(const {item} of rows)groups[matchFor(item).gem?1:0].push(item);
  const intro='<div class="forYouHead"><div><h2 id="forYouHeading" tabindex="-1">For you</h2><p class="small">Based on your private interests'+(state.focus?' and conference focus':'')+'.</p></div><div class="row">'+
-    btn('interests','Edit interests','text')+(rows.length?btn('pick-recommended','Add these picks','secondary','','plus'):'')+'</div></div>';
- if(!rows.length){
-   const filteredOut=state.matches.size>0;
-   return intro+'<div class="empty"><p>'+(filteredOut?'No suggestions match these filters.':state.hidden.size?'No more suggestions. Edit your interests to restore sessions or refresh your picks.':'No close matches yet. Try a different focus for this conference.')+'</p>'+
+    btn('interests','Edit interests','text')+(count?btn('pick-recommended','Add these picks','secondary','','plus'):'')+'</div></div>';
+ if(count)return intro;
+ const filteredOut=state.matches.size>0;
+ return intro+'<div class="empty"><p>'+(filteredOut?'No suggestions match these filters.':state.hidden.size?'No more suggestions. Edit your interests to restore sessions or refresh your picks.':'No close matches yet. Try a different focus for this conference.')+'</p>'+
     (filteredOut?btn('reset-picks','Clear filters','secondary'):'')+btn('reset','Browse program','text')+'</div>';
- }
- return intro+groups.map((group,i)=>{
-   if(!group.length)return '';
-   group.sort((a,b)=>matchFor(b).score-matchFor(a).score);
-   return '<section class="dayblock"><div class="daytitle"><h3>'+(i?'Hidden gems':'Best matches')+'</h3><span>'+group.length+'</span></div>'+
-     group.map(e=>eventCard(e,plans.filter(x=>C.conflict(e,x)))).join('')+'</section>';
- }).join('');
 }
 function listHTML(entries=listingRows(page())){
  const view=page(),list=filtered(entries);
- if(view==='program'&&rec&&suggestions?.state?.current)return forYouList(list);
+ const showPicks=view==='program'&&rec&&suggestions?.state?.current;
+ const header=showPicks?forYouHeader(list.length):'';
+ if(showPicks){
+   if(!list.length)return header;
+   // Sort the visible copy by displayed local date and time. Only simultaneous picks use score.
+   list.sort(({item:a},{item:b})=>a.start.localeCompare(b.start)||matchFor(b).score-matchFor(a).score);
+ }
  const groups=new Map(),n=list.length;
  for(const row of list){if(!groups.has(row.date))groups.set(row.date,[]);groups.get(row.date).push(row)}
  const noFilter=!(day||query||type||rec);
  const empty={'program':['No sessions yet','Add a session to start this program.','manual-session','Add session'],schedule:['Your itinerary is empty','Choose sessions and add travel, dining or activities.','program','Browse program'],notes:['A place for your session notes','Choose Add note on a session to save thoughts, photos and handouts.','program','Browse program'],travel:['No travel added','Import flights, stays or activities, or enter them manually.','travel-add','Add travel']};
  if(!n){const [t,desc,a,b]=noFilter?empty[view]:['No matching events','Change the search or clear the filters.','reset','Clear filters'];return '<div class="empty">'+icon(view)+'<h2>'+t+'</h2><p>'+desc+'</p>'+btn(a,b,'primary')+(view==='travel'&&noFilter?btn('manual-travel','Enter manually','text'):'')+'</div>'}
- return [...groups].map(([k,rows])=>{
+ const unit=showPicks?'pick':'event';
+ return header+[...groups].map(([k,rows])=>{
    const done=new Set();
-   return '<section class="dayblock"><div class="daytitle"><h2>'+dateLabel(k,true)+'</h2><span>'+rows.length+' '+(rows.length===1?'event':'events')+'</span></div>'+rows.map(({item:e,endpoint})=>{
+   return '<section class="dayblock"><div class="daytitle"><h2>'+dateLabel(k,true)+'</h2><span>'+rows.length+' '+unit+(rows.length===1?'':'s')+'</span></div>'+rows.map(({item:e,endpoint})=>{
     const clashes=view==='notes'?[]:plans.filter(x=>C.conflict(e,x));
     let block='';
-    if(view==='program'&&e.session&&!done.has(e.session)){
+    if(view==='program'&&!showPicks&&e.session&&!done.has(e.session)){
       done.add(e.session);
       block='<div class="blockhead"><h3>'+h(e.session)+'</h3>'+btn('group','Add session','text',e.id,'plus')+'</div>';
     }

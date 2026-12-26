@@ -11,25 +11,24 @@ function open(opts) {
   const esc = window.TripCore.esc;
   const canGenerate = !settingsOnly && hasProgram && online;
   const intake = '<section data-pane="intake">'+
-    '<p>Use any combination of files, a public profile and your own words. Review your interests before saving.</p>'+
+    '<p>Upload files, describe your interests or do both. You can edit the draft before saving.</p>'+
     '<div><input id="ieFiles" type="file" multiple hidden accept="'+accepted+'">'+
       '<button type="button" class="ieUpload" data-interest="files">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'+
-      '<span><b>Add a CV or résumé</b><small>Include publications or attach a separate list.</small></span></button>'+
+      '<span><b>Add a CV, résumé or publication list</b><small>Include publications in your CV or upload them separately.</small></span></button>'+
       '<div class="ieFiles" aria-live="polite"></div>'+
       '<p class="ieHint">PDF, DOCX, TXT, Markdown, CSV or BibTeX · 5 files, 16 MB total</p></div>'+
-    '<div><label class="field">Google Scholar profile<input id="ieScholar" type="url" maxlength="2048" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="https://scholar.google.com/citations?user=…"></label>'+
-      '<p class="ieHint">If your profile is unavailable, upload a Scholar CSV export or paste publication titles below.</p></div>'+
+    '<p class="ieHint">On <strong>Google Scholar</strong>, expand your publication list, then choose <strong>Print → Save as PDF</strong> in your browser. Upload the PDF here or paste titles below.</p>'+
     '<label class="field">What would you like to explore?<textarea id="ieText" rows="3" maxlength="12000" autocomplete="off" placeholder="Research interests, career goals or something new you want to learn…"></textarea></label>'+
     (profile?'<label class="ieCheck"><input id="ieInclude" type="checkbox">Include my current interests in the new draft</label>':'')+
-    '<p class="iePrivacy">Creating a draft sends the files, link and text you choose to OpenAI. The planner keeps only the profile you approve. Your CV stays out of your account and People.</p>'+
+    '<p class="iePrivacy">Creating a draft sends your selected files and text to OpenAI. The planner saves only the profile you approve. Your files stay out of your account and People.</p>'+
     '<div class="ieActions">'+button('manual',profile?'Back to profile':'Write my own profile')+button('draft','Create draft','primary')+'</div></section>';
 
   const review = '<section data-pane="review">'+
     '<div><p>Your interests apply across conferences and stay private from other attendees.</p>'+
       '<p class="ieWarning" hidden></p></div>'+
     '<div><label class="field">Your interests and goals<textarea id="ieProfile" rows="5" maxlength="2000" autocomplete="off" placeholder="What should the planner look for in a session?"></textarea></label>'+
-      (online?button('sources',profile?'Update from a new CV, link or text':'Use a CV, link or text'):'')+'</div>'+
+      (online?button('sources',profile?'Update from new files or text':'Use files or text'):'')+'</div>'+
     (!settingsOnly?'<label class="field"><span>Focus for '+esc(opts.confTitle)+' <span class="ieOptional">(optional)</span></span>'+
       '<textarea id="ieFocus" rows="2" maxlength="2000" autocomplete="off" placeholder="For this conference, prioritize…"></textarea>'+
       '<small class="ieHint">This takes priority over your usual interests here.</small></label>':'')+
@@ -97,19 +96,12 @@ function open(opts) {
   upload.ondragleave=()=>upload.classList.remove('ieOver');
   upload.ondrop=e=>{e.preventDefault();upload.classList.remove('ieOver');attach(e.dataTransfer.files)};
   async function draft() {
-    const scholar=find('#ieScholar').value.trim();
     let text=find('#ieText').value.trim();
     if(find('#ieInclude')?.checked)text=[currentInterests,text].filter(Boolean).join('\n\n');
-    if(!text&&!scholar&&!files.length)throw Error('Add a file, paste a public Scholar link or tell us about your interests.');
-    if(scholar){
-      let url;
-      try{url=new URL(scholar)}catch{}
-      if(url?.origin!=='https://scholar.google.com'||url.username||url.password||url.pathname!=='/citations'||!url.searchParams.get('user'))
-        throw Error('Paste the public link to your Google Scholar author profile, or remove the link to use your other inputs.');
-    }
+    if(!text&&!files.length)throw Error('Add a file, paste publication titles or describe your interests.');
     if(text.length>12000)throw Error('Shorten the text or deselect your current interests to stay within 12,000 characters.');
     message(progress,'Reading your materials and drafting your interests…');
-    const result=await opts.draft({files:[...files],text,scholar});
+    const result=await opts.draft({files:[...files],text});
     if(!active())return;
     summary.value=result.profile;
     drafted=true;

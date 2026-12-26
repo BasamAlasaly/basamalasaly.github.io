@@ -87,6 +87,7 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 .dayblock+.dayblock{margin-top:34px}
 
 .daytitle{margin:0 0 14px;align-items:baseline}
+.daytitle span{white-space:nowrap}
 .daytitle span,.small,.fileRow small{font-size:.84rem;color:var(--dim)}
 .blockhead{padding:13px 5px;margin-top:8px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--aqua) 48%,transparent)}
 #app .blockhead h3{font-size:.96rem;color:var(--pine)}
@@ -121,7 +122,6 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 .forYouHead .row{gap:10px 16px}
 .matchReason{font-size:.925rem;margin:10px 0 5px;line-height:1.48;color:var(--ink)}
 .matchReason strong{font-weight:650;color:var(--teal);margin-right:3px}
-.time small.matchDay{letter-spacing:0;font-size:.81rem;color:var(--pine);font-weight:600}
 .tag.gold{color:#87521d}
 #app .tag svg,#app .where svg{width:14px;height:14px}
 #app .entry h3{font-size:1.07rem;line-height:1.37}
@@ -207,7 +207,6 @@ body:has(dialog[open]){overflow:hidden}
  footer.frame>a:first-of-type{margin-left:0}
 }
 @media(max-width:650px){
- .time small.matchDay{width:100%;margin:0}
  .forYouHead .row{justify-content:space-between;width:100%}
  .frame{width:92%}.top{gap:4px}.brand{gap:4px}.brand select{font-size:1rem}
  nav{gap:5px;height:59px}.end{gap:7px}

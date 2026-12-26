@@ -1,5 +1,5 @@
 // Only approved interests and the resulting conference choices enter the
-// account's private records. Source files and links live in the editor only.
+// account's private records. Source files and draft inputs stay out of storage.
 (() => {
 'use strict';
 const PROFILE='interest-profile', key=cid=>'for-you-'+cid;
@@ -88,11 +88,11 @@ function create({store,ask,uid,editor,encode}){
     const {src,check,save}=capture(guard);
     editor.open({...ui,profile:src.profile,focus:src.focus,hasProgram:!!src.events.length,
       hasPicks:src.current,hidden:Array.from(src.hidden,id=>({id,title:src.byId.get(id).title})),
-      async draft({files,text,scholar}){
+      async draft({files,text}){
         check();
         const encoded=await encode(files);
         check();
-        const result=await ask({mode:'interestProfile',files:encoded,text,scholar});
+        const result=await ask({mode:'interestProfile',files:encoded,text});
         check();
         if(!cut(result?.profile,2000))throw Error('No interests found. Add a sentence about what you’d like to learn.');
         return {profile:cut(result.profile,2000),warning:cut(result.warning,500)};
