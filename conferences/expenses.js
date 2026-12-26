@@ -190,7 +190,7 @@ function editor(ctx,previous,files){
     photos.delete(ref);
   }
   sheet.addEventListener('close',()=>{for(const key of photos.keys())release(key)},{once:true});
-  let serial=0,busy=false;
+  let serial=0,busy=false,verifyPaid=false;
   const fresh=()=>{check();if(!f.isConnected||!sheet.open)throw Error('This form is closed.')};
   const setError=message=>{err.hidden=!message;err.textContent=message};
   const fillLines=values=>{linesRoot.innerHTML=values.map(line=>lineHTML(line,++serial)).join('')};
@@ -265,6 +265,7 @@ function editor(ctx,previous,files){
     try{
       const encoded=await Promise.all(selected.map(encode));fresh();
       const data=await scan(encoded);fresh();
+      verifyPaid=data.cents===null;
       if(data.title)byName('merchant').value=data.title;
       byName('day').value=data.date||'';
       byName('paid').value=decimal(data.cents);
@@ -278,7 +279,7 @@ function editor(ctx,previous,files){
       fillLines(data.lines.map(l=>({...l,included:l.kind!=='alcohol'})));
       update();
       msg.textContent=['Check the draft before saving.',checked('alcohol')?'Items marked as alcohol were excluded.':'',...data.warnings].filter(Boolean).join(' ');
-    }catch(ex){msg.textContent='Scan unavailable. Enter the receipt manually or try again. '+ex.message}
+    }catch(ex){msg.textContent=ex.message.replace(/ \[400\]$/,'')}
   }
   if(canAttach)byName('receipts').addEventListener('change',()=>{
     for(const file of byName('receipts').files)if(!selected.some(x=>x.name===file.name&&x.size===file.size&&x.lastModified===file.lastModified))selected.push(file);
@@ -349,6 +350,7 @@ function editor(ctx,previous,files){
     ev.preventDefault();
     run(async()=>{
       const row=draft();
+      if(verifyPaid&&!value('paid'))throw Error('The scan did not verify a final total. Enter what you paid before saving.');
       if(!row.title||!row.date)throw Error('Enter a description and purchase date.');
       if(removed.size&&!confirm('Permanently remove the selected receipts when saving?'))return;
       const uploads=selected.map(file=>({id:'receipt-'+uid(),itemId:e.id,file}));

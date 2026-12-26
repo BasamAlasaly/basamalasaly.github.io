@@ -60,7 +60,7 @@
 .costCheck{display:flex;align-items:center;gap:6px;min-height:35px;cursor:pointer;font-size:.9rem}
 .splitBox{margin-top:-6px;padding-block:12px;border-block:1px solid var(--line)}
 .splitBox .row{margin:7px 0}
-.costLine{display:grid;grid-template-columns:28px minmax(0,1fr) 8.4rem 6rem 28px;align-items:center;gap:6px;margin-bottom:8px}
+.costLine{display:grid;grid-template-columns:28px minmax(0,1fr) 9rem 6rem 28px;align-items:center;gap:6px;margin-bottom:8px}
 .costLine>input,.costLine>select{padding:8px;min-width:0;width:100%;border:1px solid #cbdcd8;border-radius:6px;background:white}
 .costLine:has(input:not(:checked)[data-include])>input{background:var(--bg);color:var(--dim);text-decoration:line-through}
 .costLine [data-cost=remove-line]{font-size:1.25rem}
@@ -87,6 +87,9 @@
  .chargeInputs input{padding:8px}
  .expenseSheet .inside{padding:14px}
  .costLine{padding-top:10px;border-top:1px solid var(--line)}
+}
+@media(max-width:365px){
+ #sheet.expenseSheet .costLine [data-kind]{font-size:.85rem;padding-left:5px;padding-right:28px;background-position:right 7px center}
 }
 @media print{
  .costTools,.costActions button,.costRow summary{display:none!important}
