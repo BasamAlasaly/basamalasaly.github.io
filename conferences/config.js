@@ -9,9 +9,9 @@ window.PLANNER_CONFIG = {
     appId:'1:305004915949:web:899ac9faf0fb9af44730e4',
     measurementId:'G-5PX1PYNSJ0'
   },
-  appCheckSiteKey:'',
+  appCheckSiteKey:'6LeovVAuAAAAAOhKjSLNIVhs5wmrvUWQDOXMkAhA',
   uploadsEnabled:true,
   analyticsEnabled:false,
   placesEnabled:false,
-  assistantEnabled:false
+  assistantEnabled:true
 };
