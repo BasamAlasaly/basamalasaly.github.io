@@ -21,6 +21,9 @@ const paths={
   travel:'M21 3q-2-1-4 1l-5 5-8-2-2 2 7 4-4 5-3-.5L1 19l4 1 1 3 2-1-1-3 5-4 4 7 2-2-2-8 5-5q2-2 0-4z',
   plus:'M12 5v14M5 12h14',close:'M6 6l12 12M6 18 18 6',check:'m4 12 5 5L20 6',
   download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+  share:'M8 9H4v12h16V9h-4M12 15V2m-4 4 4-4 4 4',
+  open:'M10 5H4v15h15v-6M10 14 21 3m-8 0h8v8',
+  copy:'M9 8h12v13H9zM15 5V3H3v13h3',
   search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0zm-2 5.5 5 5',
   pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0zM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
@@ -144,10 +147,85 @@ function conferenceHome(s){
  }).join('');
  return '<div class="front"><header class="mast"><div>'+wordmark+'<div class="end">'+accountButton(s)+'</div></div></header>'+
    '<main id="main" class="library"><h1>My conferences</h1><ul class="conferenceList">'+list+'</ul>'+
-   btn('add-conference','Add conference','primary','','plus')+
+   '<div class="libraryActions">'+btn('add-conference','Add conference','primary','','plus')+
+   '<div id="installSuggestion">'+installControl(false)+'</div></div>'+
    (s.mode==='cloud'?'<section id="ownerInsights" hidden></section>':'')+'</main>'+
    '<footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+support+policies+'</footer></div>';
 }
+
+// This lives outside the conference model. Only the choice to hide the
+// suggestion is stored by the install helper, locally in this browser.
+const installer=config.firebase?window.TripInstall:undefined;
+let promptAccount='';
+const badge='<img class="installBadge" src="apple-touch-icon.png" alt="" width="30" height="30">';
+function installControl(inSettings){
+ const state=installer?.state();
+ if(!state?.available||(!inSettings&&!state.show))return '';
+ if(state.installed)return '<span class="installStatus">'+badge+'<span>'+
+   (state.standalone?'You’re using the planner as an app.':'Planner installed.')+'</span></span>';
+ return '<div class="installControl">'+
+   '<button type="button" class="cpb installAction" data-do="install" data-id="'+(inSettings?'settings':'home')+'"'+
+   (state.busy?' disabled':'')+'>'+badge+h(state.label)+'</button>'+
+   (inSettings?'':btn('hide-install','','hideInstall','','close','aria-label="Hide installation suggestion" title="Hide suggestion"'))+
+   '</div>';
+}
+function updateInstall(){
+ for(const [selector,inSettings] of [['#installSuggestion',false],['#installSettings',true]]){
+   const node=$(selector);if(!node)continue;
+   const content=installControl(inSettings);
+   if(node.innerHTML!==content)node.innerHTML=content;
+ }
+}
+function installationEvent(event,state=installer?.state()){
+ const account=S.status();
+ if(state&&active&&account.signedIn&&account.online&&active===account.user?.uid)
+   window.TripInsights?.install?.(event,state.platform);
+}
+function installGuide(state,fromSettings){
+ const steps=state.steps.map((text,i)=>{
+   const symbol=state.icons[i];
+   return '<li><span class="installCue">'+icon(symbol)+'</span><span>'+h(text)+'</span></li>';
+ }).join('');
+ const link=state.openInBrowser?
+   '<div class="installLink"><input readonly aria-label="Planner link" value="'+h(new URL('./',location.href).href)+'">'+
+   btn('copy-planner','Copy link','secondary','','copy')+'<span role="status" id="copyResult"></span></div>':'';
+ show(state.title,
+   '<div class="installPreview">'+badge+'<div><strong>Conference Planner</strong><p>Open your schedule with one tap.</p></div></div>'+
+   '<ol class="installSteps">'+steps+'</ol>'+(state.hint?'<p class="small">'+h(state.hint)+'</p>':'')+link,
+   (fromSettings?btn('account','Back to settings','text','','back'):'')+btn('close','Done','primary'),'installSheet');
+ installationEvent('guide',state);
+}
+async function requestInstall(fromSettings){
+ const state=installer?.state();
+ if(!state?.available||state.busy||state.installed)return;
+ const who=active,route=location.hash;
+ installationEvent('click',state);
+ // Call the native prompt in the click task while user activation is intact.
+ if(state.canPrompt)promptAccount=who;
+ const result=await installer.request();
+ if(result==='guide'||result==='dismissed')promptAccount='';
+ if(active!==who||location.hash!==route)return;
+ if(result==='guide'&&!installer.state().installed&&
+   (fromSettings?sheet.open&&sheet.querySelector('#installSettings'):!sheet.open)){
+   installGuide(installer.state(),fromSettings);
+ }
+}
+async function copyPlanner(){
+ const link=$('.installLink input'),status=$('#copyResult');
+ if(!link||!status)return;
+ try{await navigator.clipboard.writeText(link.value);status.textContent='Planner link copied.'}
+ catch{link.focus();link.select();status.textContent='Select Copy to copy the planner link.'}
+}
+installer?.subscribe((event,state)=>{
+ if(['prompt','accepted','dismissed','confirmed'].includes(event)&&(!promptAccount||active===promptAccount))
+   installationEvent(event,state);
+ if(event==='change'&&state.standalone)installationEvent('standalone',state);
+ updateInstall();
+ if(event==='confirmed'&&ready()){
+   if(sheet.open&&sheet.classList.contains('installSheet'))sheet.close();
+   if(!sheet.open)toast('Conference Planner installed.');
+ }
+});
 
 const policies=config.firebase?'<div class="row"><a class="source" href="info.html#terms" target="_blank" rel="noreferrer">Terms of use</a><a class="source" href="info.html#privacy" target="_blank" rel="noreferrer">Privacy policy</a></div>':'';
 const track=key=>window.TripInsights?.track(key);
@@ -158,6 +236,7 @@ function syncInsights(s,view){
    conferenceId:conf.id,view,communityId:roomIds.get(conf.id),
    bundled:conf.id===bundled.id,bundledConference:{id:bundled.id,title:bundled.title},autoTrack:true
  });
+ if(s.signedIn&&s.online&&installer?.state().standalone)installationEvent('standalone');
 }
 async function askPlanner(data){
  const who=active;
@@ -598,7 +677,9 @@ function noteDialog(e){
 function account(){
  const s=S.status(),local=s.mode==='local';
  show(local?'Device storage':s.admin?'Organizer settings':'Account & privacy',
- (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+btn('themes','Conference theme','text','','theme')+'<p id="syncAccount">'+h(s.message)+'</p><p class="small">'+(local?
+ (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+
+ '<div class="row accountActions">'+btn('themes','Conference theme','text','','theme')+
+ '<div id="installSettings">'+installControl(true)+'</div></div><p id="syncAccount">'+h(s.message)+'</p><p class="small">'+(local?
  'This copy saves your planner and full-quality files in this browser only. Clearing site data or changing browser profiles can remove access. Save a copy of important notes and the calendar before traveling. Usage reporting is off.':
  syncMessage+'</p><p class="small">'+offlineMessage+' The project owner can administer stored data through Firebase.')+'</p>'+
  (!local?'<div id="analyticsSettings" hidden></div><a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>':''),
@@ -673,6 +754,15 @@ async function act(b){
  if(!ready())return;
  switch(action){
   case 'account':return account();
+  case 'install':return requestInstall(id==='settings');
+  case 'copy-planner':return copyPlanner();
+  case 'hide-install':
+    if(!installer?.state().show)return;
+    installationEvent('hidden');
+    installer.dismiss();
+    updateInstall();
+    $('.libraryActions [data-do=add-conference]')?.focus();
+    return toast('Hidden in this browser. You can still install from account settings.');
   case 'community-notes':
     if(!labels.people||!map.has(id))return;
     peopleSession=id;return visit('people');

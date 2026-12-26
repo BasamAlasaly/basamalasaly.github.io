@@ -66,17 +66,18 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 .tools{gap:12px}
 .tools .cpb,.search,#type{min-height:44px;border-radius:6px}
 .search,#type{border:1px solid var(--line);background:white;padding:0 13px;color:var(--dim);min-width:0}
-#type{
- max-width:26%;font-size:.91rem;padding-right:41px;
-}
-#type,#sheet.expenseSheet select{
- -webkit-appearance:none;appearance:none;text-overflow:ellipsis;
+#type{max-width:26%;font-size:.91rem}
+/* A native select's arrow ignores padding in several browsers. Draw one
+   inset chevron for every single-line menu, including dialogs and charts. */
+#type,select:not([multiple]):not([size]),select:not([multiple])[size="1"]{
+ -webkit-appearance:none;appearance:none;text-overflow:ellipsis;padding-right:40px;
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4 6.5 5 5 5-5' stroke='%23526870' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
- background-repeat:no-repeat;background-size:18px 18px;background-position:right 10px center
+ background-repeat:no-repeat;background-size:18px 18px;background-position:right 12px center
 }
-#sheet.expenseSheet select{padding-right:36px}
 @media (forced-colors:active){
- #type,#sheet.expenseSheet select{appearance:auto;background-image:none;padding-right:13px}
+ #type,select:not([multiple]):not([size]),select:not([multiple])[size="1"]{
+  -webkit-appearance:auto;appearance:auto;background-image:none;padding-right:12px
+ }
 }
 .search{flex:1}
 .search input{background:transparent;border:0;width:100%;min-width:0;outline:none;color:var(--ink);padding:8px 0;font-size:.96rem}
@@ -521,4 +522,43 @@ body:has(dialog[open]){overflow:hidden}
  nav:has(a[href="#people"]){display:grid;grid-template-columns:repeat(4,1fr);gap:0 5px;height:96px}
  nav:has(a[href="#people"]) a{font-size:.74rem;min-width:0}
  nav:has(a[href="#people"]) small{top:1px}
+}
+
+/* Keep installation beside the directory action and available in settings. */
+.libraryActions,.installControl,.installStatus,.installPreview,.installLink{display:flex;align-items:center}
+.libraryActions{flex-wrap:wrap;gap:12px}
+#installSuggestion:empty,#installSettings:empty{display:none}
+#installSuggestion,#installSettings,.installAction{min-width:0;max-width:100%}
+.installControl{border:1px solid #c9ced7;border-radius:7px;background:white;color:#253a61}
+.installControl .cpb{color:inherit;min-height:44px}
+.installControl .installAction{padding:6px 12px 6px 9px;gap:9px;white-space:normal;text-align:left;line-height:1.28}
+.installBadge{flex:none;display:block;border-radius:7px;box-shadow:0 0 0 1px #263d6121}
+.installControl .hideInstall{flex:none;padding:0 12px;color:#596172;position:relative}
+.installControl .hideInstall::before{content:"";position:absolute;left:0;height:20px;border-left:1px solid #dfe2e6}
+.installControl .cpb:hover{background:#f1f4f8}
+.installStatus{font-size:.89rem;gap:10px;color:var(--dim)}
+.accountActions{gap:12px 24px;justify-content:space-between}
+#sheet.installSheet{width:min(94vw,480px);--ink:#20293b;--dim:#535f75;--teal:#2c436f;--pine:#253a61;--aqua:#e8ecf2;--line:#dadee4}
+.installSheet .inside{grid-template-columns:minmax(0,1fr);gap:19px}
+.installSheet .modalTitle{border:none;padding:0}
+.installSheet .square{flex:none}
+.installPreview{gap:16px;background:#faf9f5;border-radius:10px;padding:13px 15px}
+.installPreview .installBadge{width:62px;height:62px;border-radius:14px;box-shadow:0 2px 8px #192d501a,0 0 0 1px #263d611a}
+.installPreview p{font-size:.875rem;color:var(--dim);margin-top:2px}
+.installSteps{margin:0;padding:0;counter-reset:install;list-style:none;display:grid;gap:16px}
+.installSteps li{display:grid;grid-template-columns:1.25em 34px 1fr;align-items:center;gap:10px;font-size:.96rem;line-height:1.45;counter-increment:install}
+.installSteps li::before{content:counter(install) ".";text-align:right;font-weight:650;font-variant-numeric:tabular-nums;color:var(--dim)}
+.installCue{display:grid;place-items:center;color:var(--pine);background:#edf1f7;width:34px;height:34px;border-radius:8px}
+.installCue svg{width:20px;height:20px}
+.installLink{flex-wrap:wrap;gap:6px 10px}
+.installLink input{flex:1;min-width:8em;border-radius:6px;padding:8px;border:1px solid var(--line);width:100%}
+.installLink span:not(:empty){flex-basis:100%;font-size:.85rem}
+.installSheet .bottom{border-top:1px solid var(--line);padding-top:16px;margin:0}
+.installSheet .bottom .text{margin-right:auto}
+.installSheet .primary{padding-inline:26px}
+@media(max-width:510px){
+ .libraryActions{gap:10px;align-items:stretch;flex-direction:column}
+ .libraryActions>.primary{white-space:normal}
+ #installSuggestion .installAction{flex:1;padding-left:16px;justify-content:flex-start}
+ .installControl .hideInstall{width:46px}
 }

@@ -26,6 +26,13 @@
 .insUse>div{height:8px;background:var(--aqua);border-radius:4px;overflow:hidden}
 .insUse i{height:100%;background:#178276;border-radius:4px;display:block}
 .insUse b{font-weight:550}
+.insightsHome .insInstall{margin-top:18px;padding:15px;background:white;border:1px solid var(--line);border-radius:10px;min-width:0}
+.insInstall .insCounts{margin:14px 0 16px}
+.insInstall .insCounts b{font-size:1.65rem}
+.insInstall .insUse{grid-template-columns:auto 1fr auto}
+.insInstall .insUse i{background:var(--teal)}
+.insightsHome .insInstall details:last-child{border:0}
+.insInstall summary{min-height:40px}
 .insightsHome .insFine{margin:11px 0 8px}
 .insightsHome .insEmpty{background:white;border-radius:8px;border:1px solid var(--line);padding:14px;color:var(--dim);font-size:.88rem}
 .insightsHome details{border-bottom:1px solid var(--line)}
@@ -46,6 +53,7 @@
  .insPanels{grid-template-columns:minmax(0,1fr)}
  .insCounts{grid-template-columns:repeat(2,minmax(0,1fr))}
  .insCounts>div:nth-child(3){border-left:0;padding-left:0}
+ .insInstall .insUse{grid-template-columns:minmax(0,45%) 1fr auto}
  .insFilters select,.insFilters select:nth-child(2){width:100%;flex:1 1 100%;min-height:44px}
  .insFilters{gap:7px}
  .insightsHome .insLine{gap:6px}

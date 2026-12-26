@@ -13,6 +13,12 @@ const labels={
   expenses:'Expenses visits',community:'Community visits',sharing:'Sharing visits',home:'Home visits'
 };
 const legacy=['view','pick','import','edit','note','file','export'];
+const platforms={ios:'iPhone / iPad',mac:'Mac',android:'Android',windows:'Windows',other:'Other'};
+const installLabels={
+  click:'Install button selected',guide:'Instructions opened',prompt:'Prompt requested',
+  accepted:'Prompt accepted',dismissed:'Prompt dismissed',confirmed:'Install confirmed by browser',
+  standalone:'Opened as installed app',hidden:'Install suggestion hidden'
+};
 const store=()=>window.TripStore;
 const esc=s=>String(s??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
 const number=n=>(n||0).toLocaleString();
@@ -97,11 +103,27 @@ function sync(input={}){
     }
   }
 }
-function track(event){
+function enqueue(event,scope){
   const s=state;
-  if(!current(s)||!s.online||s.paused||s.writing||s.problem||!Object.hasOwn(labels,event)||s.queue.length>=96)return;
-  s.queue.push({scope:s.scope,event});
+  if(!current(s)||!s.online||s.paused||s.writing||s.problem||s.queue.length>=96)return false;
+  s.queue.push({scope,event});
   if(!s.timer&&s.prefs?.enabled)s.timer=setTimeout(()=>flush(s),450);
+  return true;
+}
+function track(event){
+  if(typeof event==='string'&&Object.hasOwn(labels,event))enqueue(event,state.scope);
+}
+function install(action,platform){
+  if(typeof action!=='string'||!Object.hasOwn(installLabels,action)||
+      typeof platform!=='string'||!Object.hasOwn(platforms,platform))return;
+  const s=state;
+  if(action==='standalone'&&s.openedAsApp)return;
+  // Account-wide activity. Do not attach the conference open in Settings.
+  if(!enqueue('install_'+action+'_'+platform,'home'))return;
+  if(action==='standalone')s.openedAsApp=true;
+  // The browser can close this page on installation. Before preferences
+  // arrive, use the same in-memory queue and opt-out checks as all actions.
+  if(action==='confirmed'&&s.prefs?.enabled)flush(s);
 }
 function flush(s){
   if(s.timer){clearTimeout(s.timer);s.timer=null}
@@ -135,7 +157,7 @@ function renderSettings(s){
   else{
     content+='<label><input type="checkbox" data-ins="enabled"'+(p.enabled?' checked':'')+busy+'> Include my usage in planner analytics</label>'+
      '<p class="fine">'+(p.enabled?'Turn this off to stop future reporting across devices.':'Off for this account. Previous totals remain.')+
-     ' Counts exclude your trip details, notes, files and messages.</p>';
+     ' Counts include install activity by platform. They exclude trip details, notes, files and messages.</p>';
     if(!p.owner&&p.enabled){
       content+='<details'+(p.named?' open':'')+'><summary>Optional named report · '+(p.named?'On':'Off')+'</summary>'+
         '<p>Share a display name, last report time and counts of views, picks, imports, edits, notes, attachments and exports with the app owner.</p>'+
@@ -190,10 +212,10 @@ function scopeLabel(s,key){
   return s.report?.roomNames?.[key]||'Conference · '+key.slice(-6);
 }
 function series(r,metric){
-  const maximum=Math.max(1,...r.daily.map(d=>d[metric]));
+  const maximum=Math.max(1,...r.daily.map(d=>d[metric]||0));
   const detail=r.daily.length<=14;
   const columns=r.daily.map(d=>{
-    const value=d[metric],title=date(d.date)+' · '+number(value);
+    const value=d[metric]||0,title=date(d.date)+' · '+number(value);
     return '<span class="insBar" title="'+esc(title)+'"><span class="insVal">'+(detail?number(value):'')+'</span><i style="height:'+(value/maximum*76)+'%"></i></span>';
   }).join('');
   return '<div class="insBars'+(detail?'':' insDense')+'" aria-hidden="true">'+columns+'</div><div class="insLine insDates"><span>'+date(r.daily[0].date)+'</span><span>'+date(r.daily.at(-1).date)+'</span></div>';
@@ -204,12 +226,38 @@ function featureBars(r){
   return items.map(f=>'<div class="insUse"><span>'+esc(labels[f])+'</span><div><i style="width:'+pct(r.reach[f],r.users)+'"></i></div><b>'+number(r.reach[f])+'</b></div>').join('')||
     '<p class="insFine">No feature activity recorded yet.</p>';
 }
-function detailTable(title,head,rows){
-  return '<details><summary>'+esc(title)+'</summary><div class="insTable"><table><thead><tr>'+head.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+
+function detailTable(title,head,rows,note){
+  return '<details><summary>'+esc(title)+'</summary>'+(note?'<p class="insFine">'+esc(note)+'</p>':'')+
+   '<div class="insTable"><table><thead><tr>'+head.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+
    '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((c,i)=>i?'<td>'+esc(c)+'</td>':'<th scope="row">'+esc(c)+'</th>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
+}
+function installStats(r){
+  const groups=r.installs||{},all=groups.all||{};
+  const opened=all.standalone?.accounts||0;
+  const actions=Object.entries(installLabels).map(([k,label])=>[
+    label,number(all[k]?.events),number(all[k]?.accounts),pct(all[k]?.accounts||0,r.users)
+  ]);
+  const platformRows=Object.entries(platforms).map(([k,label])=>[label,
+    ...['click','guide','prompt','confirmed','standalone'].map(key=>number(groups[k]?.[key]?.accounts))
+  ]);
+  return '<section class="insInstall"><h3>App installation</h3>'+
+    '<div class="insCounts"><div><span>Install button clicks</span><b>'+number(all.click?.events)+'</b></div>'+
+    '<div><span>Instructions opened</span><b>'+number(all.guide?.events)+'</b></div>'+
+    '<div><span>Confirmed installs</span><b>'+number(all.confirmed?.events)+'</b></div>'+
+    '<div><span>Installed app users</span><b>'+number(opened)+'</b></div></div>'+
+    (r.users?'<div class="insUse"><span>Installed app use among active accounts</span><div><i style="width:'+pct(opened,r.users)+'"></i></div><b>'+pct(opened,r.users)+'</b></div>':'')+
+    '<p class="insFine">Each account that opens the installed planner counts once, even across devices. Only browser confirmations count as installs. Manual installs, including those in Safari, may go unreported.</p>'+
+    detailTable('Installation activity',['Action','Events','Accounts','Reach'],actions)+
+    detailTable('Accounts by platform',['Platform','Clicked','Opened guide','Requested prompt','Confirmed','Opened as app'],platformRows,
+      'Each account counts once per action on each platform. One person may appear on multiple platforms.')+
+    '</section>';
 }
 function drawStats(s){
   const r=s.report,c=r.counts;
+  const appWide=s.filter==='all'||s.filter==='home';
+  const plot=appWide||s.plot==='views'?s.plot:'active';
+  const dailyHeaders=['Date (UTC)','Active accounts','Page views'];
+  if(appWide)dailyHeaders.push('Confirmed installs','Accounts opening as app');
   const top=[['Active accounts',number(r.users)],['Active on 2+ days',number(r.repeat)],['Page views',number(c.view)],['Contributors',number(r.reach.contribute)]];
   const totals=top.map(([label,value])=>'<div><span>'+label+'</span><b>'+value+'</b></div>').join('');
   const events=Object.keys(c).filter(f=>labels[f]).sort((a,b)=>c[b]-c[a]);
@@ -221,11 +269,15 @@ function drawStats(s){
   return '<div class="insCounts">'+totals+'</div>'+
     (!r.users?'<p class="insEmpty">No recorded activity for this selection. Try another filter or refresh after using the planner.</p>':
     '<div class="insPanels"><section><div class="insLine"><h3>Daily activity</h3><select aria-label="Trend measure" data-ins="plot">'+
-      op('active','Accounts',s.plot)+op('views','Views',s.plot)+'</select></div>'+series(r,s.plot)+'</section>'+
+      op('active','Accounts',plot)+op('views','Views',plot)+
+      (appWide?op('confirmed','Confirmed installs',plot)+op('standalone','Installed app users',plot):'')+
+      '</select></div>'+series(r,plot)+'</section>'+
       '<section><h3>Accounts by feature</h3>'+featureBars(r)+'</section></div>'+
     '<p class="insFine">'+number(r.first)+' first seen · '+pct(r.repeat,r.users)+' active on two or more days · '+number(c.ai)+' AI requests · '+number(c.aiError)+' AI errors · '+number(c.syncError)+' sync issues</p>'+
     detailTable('Feature breakdown',['Feature','Actions','Accounts','Reach'],features)+
-    detailTable('Daily counts',['Date (UTC)','Active accounts','Page views'],[...r.daily].reverse().map(d=>[d.date,number(d.active),number(d.views)])))+
+    detailTable('Daily counts',dailyHeaders,[...r.daily].reverse().map(d=>[d.date,number(d.active),number(d.views),
+      ...(appWide?[number(d.confirmed),number(d.standalone)]:[])])))+
+    (appWide?installStats(r):'')+
     '<p class="insFine">UTC days including today. Analytics count online actions from launch of reporting. Private conferences are grouped together. Opt-outs and missed connections can reduce totals.</p>'+named;
 }
 function dashboard(s){
@@ -302,5 +354,5 @@ function renderHome(panel){
   };
   home(s);
 }
-window.TripInsights=Object.freeze({sync,track,renderHome,settings,reset,isOwner:owner});
+window.TripInsights=Object.freeze({sync,track,install,renderHome,settings,reset,isOwner:owner});
 })();
