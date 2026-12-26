@@ -236,6 +236,34 @@
     if (owner === scope) requestSync();
   }
 
+  // Profile and suggestion writes use the same account-scoped outbox as
+  // itinerary edits. A slow AI response cannot replace a newer local edit.
+  async function saveInterests(expected,records,clear,cid) {
+    const owner=requireScope(), copy=clone(records);
+    const profile='interest-profile', suggestions='for-you-'+cid;
+    const check=r=>r?.recordType==='interestProfile' ? r.id===profile :
+      r?.recordType==='sessionSuggestions' && idOK(r.conferenceId) && r.id==='for-you-'+r.conferenceId;
+    const relevant=r=>check(r)&&(clear||r.id===profile||r.id===suggestions);
+    const stamp=rows=>JSON.stringify(rows.map(r=>[r.id,r.revision]).sort());
+    if(!idOK(cid)||!copy.every(r=>validRecord(r)&&relevant(r)&&idOK(r.revision))||
+        (clear&&copy.length))throw Error('Check the selected profile.');
+    await rowsFor(owner,(map,tx)=>{
+      const current=Array.from(map.values(),r=>r.data).filter(relevant);
+      if(stamp(current)!==stamp(expected)||copy.some(r=>map.get(r.id)?.data&&!relevant(map.get(r.id).data)))
+        throw Error('Interests changed on another screen. Reopen For you and try again.');
+      const targets=clear?current:copy;
+      const batch=!clear&&targets.length>1?mergeBatch(owner,map,tx,targets.map(r=>r.id)):null;
+      for(const r of targets){
+        if(clear&&owner===LOCAL){tx.drop(r.id);continue}
+        const entry=row(owner,r.id,clear?null:r,clear?'delete':'put');
+        const group=batch||map.get(r.id)?.job?.batch;
+        if(group&&entry.job)entry.job.batch=group;
+        tx.set(entry);
+      }
+    });
+    if(scope===owner)requestSync();
+  }
+
   async function remove(ids) {
     const owner = requireScope();
     if (!Array.isArray(ids) || !ids.every(idOK)) throw new Error('Invalid record ID.');
@@ -917,7 +945,7 @@
   }
 
   window.TripStore = Object.freeze({
-    init, status, login, logout, retry, list, save, saveExpenses, remove, attach, blob,
+    init, status, login, logout, retry, list, save, saveInterests, saveExpenses, remove, attach, blob,
     removeFile:id => remove([id]), ask, community, places, loadPlaces, usage, shareUsage, incrementUsage, sendMetric
   });
 })();

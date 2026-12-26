@@ -595,7 +595,7 @@ const program = {
       "people": "Basam Alasaly, Matthew Hill, Sriharsha Mopidevi, Kevin B. Johnson, Anna Schoenbaum, Srinivas Sridhara, Srinath Adusumalli, Matthew J. Duggan, Kaustav P. Shah",
       "description": "Researchers from Penn’s Observer project used video and transcripts to compare 35 primary care visits, 14 with an ambient AI scribe and 21 without. They measured speaking time, silence, laughter and how often a computer appeared in the clinician’s field of view.",
       "link": "https://psb.stanford.edu/psb-online/proceedings/psb27/alasaly.pdf",
-      "note": "",
+      "note": "10-minute presentation followed by 5 minutes of questions at 10:20 AM.",
       "session": 3,
       "parent": null
     },
@@ -1298,35 +1298,6 @@ const program = {
   ]
 };
 
-(() => {
-  const picks = {
-    'workshop-1': 'A breakout for discussing multimedia annotation workflows. How could a second hospital run the same annotation workflow while keeping its recordings on site?',
-    'workshop-2': 'Apply the doctoral training discussion to medical AI literacy. Ask Penn’s John Holmes how he would test whether a learner catches a plausible AI error.',
-    's1-paper-4': 'A Penn Medicine BioBank study that connects electrophysiology to informatics. Ask Rasika Venkatesh what a risk pathway could change about AF screening.',
-    's3-intro': 'Stay for Session 3 through 12:10 PM. It brings together ambient scribe evaluation, clinical communication research and cardiac imaging.',
-    's3-invited': 'Jaya Aysola speaks before the ambient scribe paper. Listen for a point you can return to during the discussion.',
-    's3-paper-1': 'PSB allocates 10 minutes for the presentation and 5 minutes for questions. The Q&A begins at 10:20 AM.',
-    's3-paper-2': 'Bailey Osweiler’s team links secure messages and EHR audit logs to care outcomes. Ask how they separated communication patterns from team workload.',
-    's3-paper-3': 'Listen for how clinicians define a useful intervention. Those interviews could inform the next set of questions you ask scribe users.',
-    's3-paper-4': 'A cardiovascular AI example using pediatric echo. Ask which subgroups had the largest ejection fraction errors and whether the model travels well across sites.',
-    's3-discussion': 'Ask what would convince this group that less time looking at the computer translates into a better visit for the patient.',
-    'posters-odd': 'Board 9 · Davy Weissenbacher on detecting in-hospital cardiac arrest in EHR notes.\nBoard 29 · Matthew Hill on cognitive impairment and spontaneous speech.',
-    'posters-even': 'Board 18 · Aishwarya Raj compares Observer conversations with clinical notes.\nBoard 104 · Sriharsha Mopidevi presents MedVidDeID, a study on clinical video privacy.',
-    's4-paper-1': 'An exercise to try with medical students. Give the same case to a model with and without a specialist role, then compare how its diagnosis changes.',
-    's4-paper-7': 'A practical model for testing clinical conversation extraction. Ask which omissions or invented details would stop the team from releasing an update.',
-    's4-discussion': 'Ask how a health system should weigh faster chart closure against a change in patient engagement. This connects Epic Signal and Observer research.',
-    's5-paper-2': 'A way to think about linking note text with structured timestamps. Ask how they resolve conflicts between when an event happened and when it was documented.',
-    's5-paper-3': 'Turn the research question into a teaching exercise. Have students compare a chatbot’s evidence search with a clinician’s reference list.',
-    's5-paper-4': 'A useful design question for medical education. How would you grade the reasoning behind a correct diagnosis?',
-    'keynote-mello': 'A priority for health system leadership. What evidence would you want as a CMIO before relying on physicians to catch AI errors during a busy clinic?'
-  };
-  for (const e of program.events) {
-    if (picks[e.id]) e.pick = picks[e.id];
-    if (['posters-odd','posters-even','s3-paper-1'].includes(e.id))
-      e.note = [e.note, e.pick].filter(Boolean).join('\n');
-  }
-})();
-
 // Presentation defaults and legacy identifiers belong to this program only.
 program.conference={defaultTheme:'hawaii',recordType:'conference',id:'psb2027',title:'PSB 2027',full:'Pacific Symposium on Biocomputing',location:'Big Island, Hawaiʻi',start:'2027-01-03',end:'2027-01-07',zone:'Pacific/Honolulu'};
 program.materials={label:'Official PSB materials',url:'https://psb.stanford.edu/conference-materials/'};
@@ -1347,6 +1318,6 @@ program.seed=function(){
     const link=e.kind==='Posters'?'https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html':e.kind==='Workshop'?'https://psb.stanford.edu/workshop/':e.kind==='Keynote'?'https://psb.stanford.edu/keynote/':'https://psb.stanford.edu/schedule/schedule.pdf';
     return {id:'psb-'+e.id,legacy:e.id,calendarUid:'psb2027-'+e.id+'@81bc615b3f844419b82c.psb-planner.local',recordType:'item',conferenceId:program.conference.id,title,kind:'session',
       type:e.workshop?'Workshop '+e.workshop:e.kind,location:e.location,start:local(e.day,e.start),end:local(e.day,e.end),zone:program.conference.zone,endZone:program.conference.zone,
-      authors:e.people||'',session:group,organizers:block?.organizers||'',group:e.session||0,parent:e.parent?'psb-'+e.parent:'',detail:e.note||'',description:e.description||'',recommend:e.pick||'',link:e.link||link};
+      authors:e.people||'',session:group,organizers:block?.organizers||'',group:e.session||0,parent:e.parent?'psb-'+e.parent:'',detail:e.note||'',description:e.description||'',link:e.link||link};
   });
 };

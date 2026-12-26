@@ -245,9 +245,43 @@ async function askPlanner(data){
    if(active===who)track(data.mode==='receipt'?'scan':'ai');
    return answer;
  }catch(error){
-   if(active===who){track('aiError');if(data.mode!=='receipt')track('importError')}
+   if(active===who){track('aiError');if(!['receipt','interestProfile','sessionPicks'].includes(data.mode))track('importError')}
    throw error;
  }
+}
+// Keep private interests out of the records handed to People, imports and exports.
+const suggestions=config.firebase&&config.assistantEnabled&&window.InterestEditor&&window.PlannerCV
+  ?window.PlannerSuggestions?.create({store:S,ask:askPlanner,uid,editor:window.InterestEditor,encode:window.PlannerCV.encode}):null;
+let interests=[];
+function editInterests(settingsOnly=false){
+ if(!suggestions?.state)return;
+ const who=active,cid=conf.id,view=page(),s=S.status();
+ const guard=()=>{
+   assertSame(who,cid);
+   if(page()!==view||!sheet.open||sheet.className!=='interestSheet')throw Error('Reopen For you to continue.');
+ };
+ suggestions.open({sheet,show,confTitle:conf.title,settingsOnly,online:!!s.ai,guard,
+   async done(generated){
+     try{
+       assertSame(who,cid);
+       await refresh();
+       if(active!==who||conf.id!==cid||page()!==view)return;
+       if(generated&&suggestions.state?.current){
+         reset();rec=true;render();
+         $('#forYouHeading')?.focus();
+       }else{
+         toast(suggestions.state?.profile?'Interests saved':'Profile and suggestions cleared');
+       }
+     }catch(e){problem(e)}
+   }
+ });
+}
+async function dismissSuggestion(id){
+ const who=active,cid=conf.id;
+ if(!suggestions?.state?.matches.has(id)||!rec)return;
+ await suggestions.dismiss(id,()=>assertSame(who,cid));
+ await refresh();
+ if(who===active&&cid===conf.id)toast('Hidden. You can restore it in Edit interests.');
 }
 function clearPeople(){
  window.TripCommunity?.reset();peopleSession='';peopleRender='';
@@ -280,6 +314,8 @@ function index(){
  travel=items.filter(x=>x.kind!=='session');
  plans=items.filter(x=>x.kind==='session'?chosen.has(x.id):!x.excludedFromItinerary);
  notes=items.filter(x=>noteFor(x.id)||filesFor(x.id).length);
+ suggestions?.set(interests,conf.id,items);
+ if(!suggestions?.state?.current)rec=false;
 }
 const noteFor=id=>records.find(r=>r.recordType==='note'&&r.itemId===id);
 const filesFor=id=>records.filter(r=>r.recordType==='file'&&r.purpose!=='receipt'&&r.itemId===id);
@@ -292,27 +328,30 @@ async function refresh(){
    explore?.reset();
    if(sheet.open)sheet.close();document.querySelector('dialog.assistant')?.close();
    clearTimeout(timer);$('#snack').hidden=true;$('#snack').innerHTML='';
-   active=identity;records=[];conf=bundled;selKey='planner:active:'+identity;
+   active=identity;records=[];interests=[];suggestions?.reset();conf=bundled;selKey='planner:active:'+identity;
    const preference=settings(themeKey());
    themeChoice=Object.hasOwn(themeOptions,preference)?preference:'auto';observerExpanded=false;
    all=settings('planner:expand:'+identity)==='1';more.clear();day='';query='';type='';rec=false;undo=null;
  }
  if(!ready()){map.clear();items=[];travel=[];notes=[];plans=[];chosen.clear();confs=[];conf=bundled;$('#snack').hidden=true;render();return}
  const rows=await S.list();if(n!==epoch)return;
- records=rows;index();render();
+ const privateRow=window.PlannerSuggestions?.isPrivate;
+ interests=privateRow?rows.filter(privateRow):[];
+ records=privateRow?rows.filter(r=>!privateRow(r)):rows;
+ index();render();
 }
 function currentEvent(id){const e=map.get(id);if(!e)throw Error('Item unavailable. Refresh your schedule.');return e}
 function isOpen(id){return more.has(id)?more.get(id):all}
 function detail(title,value){return value?'<div class="info"><strong>'+h(title)+'</strong><div>'+h(value)+'</div></div>':''}
 function details(e){
  const l=C.link(e.link);
- return detail('Session',e.session)+detail(e.type==='Workshop'||e.type?.startsWith('Workshop ')?'Workshop organizers':e.type==='Paper'?'Authors':'Authors and speakers',e.authors)+detail('Session organizers',e.organizers)+detail('Description',e.description)+detail('Additional information',e.detail)+detail('Why attend',e.recommend&&!e.detail?.includes(e.recommend)?e.recommend:'')+(l?'<a class="source" href="'+h(l)+'" target="_blank" rel="noreferrer">View source</a>':'');
+ return detail('Session',e.session)+detail(e.type==='Workshop'||e.type?.startsWith('Workshop ')?'Workshop organizers':e.type==='Paper'?'Authors':'Authors and speakers',e.authors)+detail('Session organizers',e.organizers)+detail('Description',e.description)+detail('Additional information',e.detail)+(l?'<a class="source" href="'+h(l)+'" target="_blank" rel="noreferrer">View source</a>':'');
 }
 // Index the shortcuts by stable program IDs. All timing and location
 // information comes from the same records used by the itinerary.
 const observerStops=program.observerStops||new Map();
 const isObserver=e=>conf.id===bundled.id&&e?.legacy&&observerStops.has(e.id);
-const recommended=e=>isObserver(e)||!!e.recommend;
+const matchFor=e=>page()==='program'&&suggestions?.state?.matches.get(e.id);
 function observerPanel(){
  if(page()!=='program'||conf.id!==bundled.id)return '';
  const events=items.filter(isObserver);
@@ -375,35 +414,56 @@ function eventCard(e,clashes,endpoint){
  const isTrip=e.kind!=='session',picked=chosen.has(id),opened=isOpen(cardKey);
  const d=details(e),fileCount=filesFor(id).length,note=noteFor(id);
  const badge=e.type||typeName[e.kind]||'Event';
- const info=(recommended(e)?'<span class="tag suggest">'+icon('star')+'Recommended</span>':'')+(isObserver(e)?'<span class="tag gold">Observer</span>':'');
+ const match=matchFor(e);
+ const info=(match?'<span class="tag suggest">'+icon('star')+(match.gem?'Hidden gem':match.score>=90?'Top match':'For you')+'</span>':'')+(isObserver(e)?'<span class="tag gold">Observer</span>':'');
  const where=e.location?'<span class="where">'+icon('pin')+h(e.location)+'</span>':'';
  const choose=isTrip?btn('edit','Update','secondary',id,'spark'):btn('pick',picked?'Added':'Add',picked?'primary':'secondary',id,picked?'check':'plus','aria-label="'+h((picked?'Remove ':'Add ')+e.title)+'" aria-pressed="'+picked+'"');
  const times=isTrip?journey(e,endpoint):'';
- const time=e.start&&'<div class="time"><b>'+clock(e.start)+'</b>'+(e.end?'<span>'+clock(e.end)+(e.end.slice(0,10)!==e.start.slice(0,10)?' · '+fmtDay(e.end):'')+'</span>':'')+'<small>'+h(tz(e.start,e.zone))+'</small></div>';
+ const time=e.start&&'<div class="time">'+(rec?'<small class="matchDay">'+fmtDay(e.start)+'</small>':'')+'<b>'+clock(e.start)+'</b>'+(e.end?'<span>'+clock(e.end)+(e.end.slice(0,10)!==e.start.slice(0,10)?' · '+fmtDay(e.end):'')+'</span>':'')+'<small>'+h(tz(e.start,e.zone))+'</small></div>';
  const flag=isTrip&&e.excludedFromItinerary?'<div class="overlap">Off itinerary · '+btn('restore','Restore to itinerary','text',id)+'</div>':
    clashes.length?'<div class="overlap">Overlaps '+h(clashes.map(v=>v.title).join(', '))+'</div>':'';
  return '<article class="entry'+(picked?' added':'')+(isTrip?' booking':'')+'" data-item="'+h(id)+'"'+(endpoint==='checkout'?' data-checkout':'')+'>'+(isTrip?'':time)+'<div class="body"><div class="tagline"><span class="tag">'+h(badge)+'</span>'+info+where+'</div><h3>'+h(e.title)+'</h3>'+times+
+   (rec&&match?'<div class="matchReason"><strong>Why attend?</strong> '+h(match.reason)+'</div>':'')+
    (!opened&&e.authors?'<div class="preview">'+h(e.authors)+'</div>':'')+flag+
    (d?'<div id="info-'+h(cardKey)+'" class="details" '+(opened?'':'hidden')+'>'+d+'</div>':'')+
    (page()==='notes'&&note?'<p class="excerpt">'+h(note.text)+'</p>':'')+
    '<div class="entryActions">'+(d?btn('details',opened?'Fewer details':'More details','text',cardKey,opened?'up':'down','aria-controls="info-'+h(cardKey)+'" aria-expanded="'+opened+'"'):'')+
    btn('note',(note||fileCount?'Notes':'Add note')+(fileCount?' · '+fileCount+' file'+(fileCount>1?'s':''):''),'text',id,'notes')+
    (!isTrip&&labels.people&&e.start.slice(0,10)>=conf.start&&e.start.slice(0,10)<=conf.end?btn('community-notes','Shared notes','text',id,'people'):'')+
+   (rec&&match?btn('dismiss-pick','Not interested','text',id):'')+
    (!e.legacy?btn('manual-edit','Edit','text',id)+btn('remove','Remove','text danger',id):'')+'</div></div><div class="choose">'+choose+'</div></article>';
 }
 function filtered(rows){
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
- return rows.filter(({item:e,date})=>(!day||date===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||recommended(e))&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,e.recommend,noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
+ return rows.filter(({item:e,date})=>(!day||date===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||matchFor(e))&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,rec&&matchFor(e)?.reason||'',noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
+}
+function forYouList(rows){
+ const state=suggestions.state;
+ const groups=[[],[]];
+ for(const {item} of rows)groups[matchFor(item).gem?1:0].push(item);
+ const intro='<div class="forYouHead"><div><h2 id="forYouHeading" tabindex="-1">For you</h2><p class="small">Based on your private interests'+(state.focus?' and conference focus':'')+'.</p></div><div class="row">'+
+    btn('interests','Edit interests','text')+(rows.length?btn('pick-recommended','Add these picks','secondary','','plus'):'')+'</div></div>';
+ if(!rows.length){
+   const filteredOut=state.matches.size>0;
+   return intro+'<div class="empty"><p>'+(filteredOut?'No suggestions match these filters.':state.hidden.size?'No more suggestions. Edit your interests to restore sessions or refresh your picks.':'No close matches yet. Try a different focus for this conference.')+'</p>'+
+    (filteredOut?btn('reset-picks','Clear filters','secondary'):'')+btn('reset','Browse program','text')+'</div>';
+ }
+ return intro+groups.map((group,i)=>{
+   if(!group.length)return '';
+   group.sort((a,b)=>matchFor(b).score-matchFor(a).score);
+   return '<section class="dayblock"><div class="daytitle"><h3>'+(i?'Hidden gems':'Best matches')+'</h3><span>'+group.length+'</span></div>'+
+     group.map(e=>eventCard(e,plans.filter(x=>C.conflict(e,x)))).join('')+'</section>';
+ }).join('');
 }
 function listHTML(entries=listingRows(page())){
  const view=page(),list=filtered(entries);
+ if(view==='program'&&rec&&suggestions?.state?.current)return forYouList(list);
  const groups=new Map(),n=list.length;
  for(const row of list){if(!groups.has(row.date))groups.set(row.date,[]);groups.get(row.date).push(row)}
  const noFilter=!(day||query||type||rec);
  const empty={'program':['No sessions yet','Add a session to start this program.','manual-session','Add session'],schedule:['Your itinerary is empty','Choose sessions and add travel, dining or activities.','program','Browse program'],notes:['A place for your session notes','Choose Add note on a session to save thoughts, photos and handouts.','program','Browse program'],travel:['No travel added','Import flights, stays or activities, or enter them manually.','travel-add','Add travel']};
  if(!n){const [t,desc,a,b]=noFilter?empty[view]:['No matching events','Change the search or clear the filters.','reset','Clear filters'];return '<div class="empty">'+icon(view)+'<h2>'+t+'</h2><p>'+desc+'</p>'+btn(a,b,'primary')+(view==='travel'&&noFilter?btn('manual-travel','Enter manually','text'):'')+'</div>'}
- const intro=rec?'<div class="notice">Selected for clinical AI, cardiology and informatics. '+btn('pick-recommended','Add these picks','text')+'</div>':'';
- return intro+[...groups].map(([k,rows])=>{
+ return [...groups].map(([k,rows])=>{
    const done=new Set();
    return '<section class="dayblock"><div class="daytitle"><h2>'+dateLabel(k,true)+'</h2><span>'+rows.length+' '+(rows.length===1?'event':'events')+'</span></div>'+rows.map(({item:e,endpoint})=>{
     const clashes=view==='notes'?[]:plans.filter(x=>C.conflict(e,x));
@@ -444,7 +504,7 @@ function render(){
  const types=[...new Set(items.filter(e=>view!=='program'||e.kind==='session').map(e=>e.type||typeName[e.kind]))].sort();
  const choices=types.map(t=>op(t,t,type)).join('');
  const filters='<div class="tools"><label class="search">'+icon('search')+'<input id="q" aria-label="Search events and notes" type="search" placeholder="Search sessions, speakers or notes" value="'+h(query)+'"></label><select id="type" aria-label="Filter by type">'+op('','All types',type)+choices+'</select>'+
- (view==='program'&&items.some(recommended)?btn('rec','Recommended',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
+ (view==='program'&&suggestions?.state?btn('rec','For you',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
  const talk=view==='expenses'?'':observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
  app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><a class="homeLink" href="#home" aria-label="My conferences" title="My conferences">'+icon('back')+'<span>Conferences</span></a><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+themeButton()+btn('add-conference','','square','','plus','aria-label="Add conference" title="Add conference"')+accountButton(s)+'</div></div></header>'+
@@ -706,6 +766,7 @@ function account(){
  show(local?'Device storage':s.admin?'Organizer settings':'Account & privacy',
  (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+
  '<div class="row accountActions">'+btn('themes','Conference theme','text','','theme')+
+ (suggestions?.state?btn('interest-settings','For you','text','','star'):'')+
  '<div id="installSettings">'+installControl(true)+'</div></div><p id="syncAccount">'+h(s.message)+'</p><p class="small">'+(local?
  'This copy saves your planner and full-quality files in this browser only. Clearing site data or changing browser profiles can remove access. Save a copy of important notes and the calendar before traveling. Usage reporting is off.':
  syncMessage+'</p><p class="small">'+offlineMessage+' The project owner can administer stored data through Firebase.')+'</p>'+
@@ -819,15 +880,22 @@ async function act(b){
    const e=currentEvent(id);
    return pick(items.filter(x=>x.kind==='session'&&x.session===e.session&&x.start.slice(0,10)===e.start.slice(0,10)).map(x=>x.id),true);
   }
-  case 'pick-recommended':return pick(filtered(listingRows(page())).map(row=>row.item).filter(recommended).map(e=>e.id),true);
+  case 'pick-recommended':if(rec&&page()==='program')return pick(filtered(listingRows('program')).map(row=>row.item.id),true);return;
+  case 'interests':return editInterests();
+  case 'interest-settings':return editInterests(true);
+  case 'dismiss-pick':return dismissSuggestion(id);
+  case 'reset-picks':reset();rec=true;render();return;
   case 'undo':if(undo)return undo();return;
-  case 'day':day=id;rec=false;render();return;
+  case 'day':day=id;render();return;
   case 'clear':if(!chosen.size||confirm('Remove all session picks from this conference? Travel and notes will stay.'))return pick([...chosen],false);return;
   case 'spot':return spotlight(id);
   case 'pick-observer':if(page()==='program'&&conf.id===bundled.id)return pick(items.filter(isObserver).map(e=>e.id),true);return;
   case 'details':more.set(id,!isOpen(id));render();return;
   case 'expand':all=!all;more.clear();settings('planner:expand:'+active,all?'1':'0');render();return;
-  case 'rec':{const next=!rec;reset();rec=next;render();return}
+  case 'rec':{
+    if(!suggestions?.state?.current)return editInterests();
+    const next=!rec;reset();rec=next;render();return;
+  }
   case 'reset':reset();render();return;
   case 'note':return noteDialog(currentEvent(id));
   case 'export-notes':{
