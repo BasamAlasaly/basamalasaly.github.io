@@ -30,23 +30,38 @@ const tz=(s,z)=>{try{return new Intl.DateTimeFormat('en-US',{timeZone:z,timeZone
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Keep the named zone in the form and saved record. Its offset can differ
 // across flights or even between check-in and checkout in the same city.
-function zoneOffset(zone,local){
-  if(!zone)return '';
+function zoneMinutes(zone,local){
+  if(!zone)return NaN;
   try{
     if(local?.length===10)local+='T12:00';
     const ms=local?instant(local,zone):Math.floor(Date.now()/60000)*60000;
-    if(!Number.isFinite(ms))return '';
-    const mins=((local?Date.parse(local+'Z'):wallClock(zone,ms))-ms)/60000;
-    const pair=n=>String(n).padStart(2,'0');
-    return 'UTC'+(mins<0?'-':'+')+pair(Math.floor(Math.abs(mins)/60))+':'+pair(Math.abs(mins)%60);
-  }catch{return ''}
+    if(!Number.isFinite(ms))return NaN;
+    return ((local?Date.parse(local+'Z'):wallClock(zone,ms))-ms)/60000;
+  }catch{return NaN}
 }
-function zoneOptions(local,...preferred){
-  const zones=new Set(['UTC',...preferred,...(Intl.supportedValuesOf?.('timeZone')||[]),
-    'America/New_York','America/Los_Angeles','America/Chicago','America/Denver','Pacific/Honolulu']);
-  return [...zones].filter(Boolean).map(zone=>{
-    const offset=zoneOffset(zone,local);
-    const label=(offset||'Check local time')+' · '+zone.replaceAll('_',' ');
+function utcLabel(mins){
+  if(!Number.isFinite(mins))return '';
+  const pair=n=>String(n).padStart(2,'0');
+  return 'UTC'+(mins<0?'-':'+')+pair(Math.floor(Math.abs(mins)/60))+':'+pair(Math.abs(mins)%60);
+}
+const zoneOffset=(zone,local)=>utcLabel(zoneMinutes(zone,local));
+function zoneOptions(local,conferenceZone,deviceZone=Intl.DateTimeFormat().resolvedOptions().timeZone){
+  const recommended=new Set([conferenceZone,deviceZone].filter(Boolean));
+  const zones=new Set([...recommended,'UTC',...(Intl.supportedValuesOf?.('timeZone')||[]),
+    'America/New_York','America/Los_Angeles','America/Chicago','America/Denver','Pacific/Honolulu',
+    'Pacific/Pago_Pago','Pacific/Kiritimati']);
+  const top=[],ordered=[];
+  for(const zone of zones){
+    const minutes=zoneMinutes(zone,local);
+    // A missing spring-forward wall time still belongs in its date's group.
+    const sortMinutes=Number.isFinite(minutes)?minutes:zoneMinutes(zone,local?.slice(0,10));
+    if(!Number.isFinite(sortMinutes))continue;
+    const pinned=recommended.has(zone)&&Number.isFinite(minutes);
+    (pinned?top:ordered).push({zone,minutes,sortMinutes,pinned});
+  }
+  ordered.sort((a,b)=>a.sortMinutes-b.sortMinutes||a.zone.localeCompare(b.zone,'en'));
+  return [...top,...ordered].map(({zone,minutes,pinned})=>{
+    const label=(utcLabel(minutes)||'Check local time')+(pinned?' · Recommended':'')+' · '+zone.replaceAll('_',' ');
     return '<option value="'+esc(zone)+'" label="'+esc(label)+'"></option>';
   }).join('');
 }

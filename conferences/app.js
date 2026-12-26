@@ -448,7 +448,7 @@ function manual(mode,e=null,prefill={}){
    const key=ev.target.name;
    if(key!=='zone'&&key!=='endZone')return;
    const at=(key==='endZone'&&value('end'))||value('start');
-   f.querySelector('#cityZones').innerHTML=C.zoneOptions(at,conf.zone,z);
+   f.querySelector('#cityZones').innerHTML=C.zoneOptions(at,conference?null:conf.zone,z);
  });
  if(!conference&&!session)f.elements.kind.onchange=()=>{
    f.elements.endZone.required=f.elements.kind.value==='flight';

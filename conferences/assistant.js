@@ -446,7 +446,7 @@
       const holder=ev.target.closest('[data-row]');
       const row=holder?proposed.items[Number(holder.dataset.row)]:proposed.conference;
       const at=(key==='endZone'&&row.end)||row.start;
-      get('#ta-zones').innerHTML=window.TripCore.zoneOptions(at,proposed.conference?.zone,conference?.zone);
+      get('#ta-zones').innerHTML=window.TripCore.zoneOptions(at,proposed.conference?.zone||conference?.zone);
     });
     draft.addEventListener('input',ev=>{
       const key=ev.target.dataset.key;
