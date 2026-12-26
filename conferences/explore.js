@@ -50,7 +50,7 @@
     const first = ctx.hotels.find(hotel => hotel.location);
     return {
       account:ctx.accountId, conf:ctx.conference.id, hotelId:first?.id || '',
-      query:first?.location || ctx.conference.location || '', category:'restaurants', radius:3000, sort:'distance',
+      query:first?.location || ctx.conference.location || '', category:'restaurants', radius:window.TripCore.defaultRadius, sort:'distance',
       request:0, busy:'', message:'', matches:[], base:null, results:null, detail:null, gallery:null
     };
   }
@@ -237,8 +237,7 @@
   }
   function card(item,i) {
     const open=state.detail?.id===item.id, p=open?state.detail:item;
-    const meters=Number(item.distanceMeters);
-    const distance=meters<1000?Math.round(meters)+' m':(meters/1000).toFixed(1)+' km';
+    const distance=window.TripCore.distanceLabel(item.distanceMeters);
     const facts=[p.category,p.rating?'★ '+p.rating+' / 5 ('+p.ratingCount+')':'No ratings',price[p.priceLevel],
       p.openNow===true?'Open now':p.openNow===false?'Closed now':''].filter(Boolean);
     return '<article class="xp-card"><div class="xp-line"><h3>'+h(p.name)+'</h3><span class="tag suggest">'+h(distance)+'</span></div>'+
@@ -273,8 +272,7 @@
       '<form class="xp-card" autocomplete="off"><div class="xp-controls">'+where+
       '<label class="field xp-grow">'+(live()?'Hotel name and city or address':'Starting point')+'<input id="xp-query" type="search" value="'+h(s.query)+
       '" placeholder="Hotel, address or neighborhood" required autocomplete="off"></label>'+
-      (live()?'<label class="field">Within<select id="xp-radius">'+[500,1000,3000,5000,10000,25000,50000].map(n=>
-        option(n,n<1000?n+' m':n/1000+' km',s.radius)).join('')+'</select></label>':'')+'</div>'+
+      (live()?'<label class="field">Within<select id="xp-radius">'+window.TripCore.radiusOptions(s.radius)+'</select></label>':'')+'</div>'+
       '<div class="xp-line"><div class="xp-switch" role="group" aria-label="Category">'+
       Object.entries(categories).map(([key,name])=>action('category',name,key,'','aria-pressed="'+(s.category===key)+'"')).join('')+'</div>'+
       (online()?'<button class="cpb primary" type="submit" id="xp-submit" '+disabled()+'>'+

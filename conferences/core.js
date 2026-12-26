@@ -132,5 +132,22 @@ function createRecords(mode,proposal,conf,existing){
   if(!rows.length)throw Error('No new entries. Check for duplicates or edit an existing item.');
   return rows;
 }
-window.TripCore=Object.freeze({instant,start,end,clock,tz,zoneOffset,zoneOptions,showZoneOffsets,dateLabel,esc,eventError,conflict,uid,ics,createRecords,link});
+// Show miles throughout Explore. Places requires a radius in meters, so the
+// option values are ready to use in either search provider's request.
+const metersPerMile=1609.344;
+const defaultRadius=Math.round(2*metersPerMile);
+function radiusOptions(selected=defaultRadius){
+  return [0.25,0.5,1,2,3,5,10,15,20,25,30].map(miles=>{
+    const radius=Math.round(miles*metersPerMile);
+    return '<option value="'+radius+'"'+(radius===selected?' selected':'')+'>'+miles+' mi</option>';
+  }).join('');
+}
+function distanceLabel(meters){
+  if(!Number.isFinite(meters)||meters<0)return 'Distance unavailable';
+  const miles=meters/metersPerMile;
+  if(miles>0&&miles<0.01)return '<0.01 mi';
+  return Number(miles.toFixed(miles<1?2:1))+' mi';
+}
+window.TripCore=Object.freeze({instant,start,end,clock,tz,zoneOffset,zoneOptions,showZoneOffsets,dateLabel,esc,eventError,conflict,uid,ics,createRecords,link,
+  defaultRadius,radiusOptions,distanceLabel});
 })();

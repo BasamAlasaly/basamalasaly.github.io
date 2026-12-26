@@ -513,6 +513,18 @@ body:has(dialog[open]){overflow:hidden}
  nav:has(a[href="#people"]){gap:14px}
  nav:has(a[href="#people"]) a{font-size:.88rem;gap:5px}
 }
+@media(min-width:1251px){
+ .bar .top:has(a[href="#people"]){width:96%;max-width:1380px}
+ .top:has(a[href="#people"]) .end{gap:4px}
+}
+@media(min-width:1251px) and (max-width:1320px){
+ nav:has(a[href="#people"]){gap:10px}
+}
+@media(max-width:349px){
+ .top #syncIndicator{min-width:30px}
+ #app .top #syncIndicator svg{display:block}
+ .top #syncIndicator span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+}
 @media(max-width:650px){
  nav:has(a[href="#people"]){overflow-x:auto;overscroll-behavior-inline:contain;gap:8px}
  nav:has(a[href="#people"]) a{flex-direction:column;min-width:max-content;position:relative}

@@ -22,9 +22,7 @@
       '<label class="field xp-grow">Starting point<input id="near-query" type="search" required placeholder="Hotel and city, address or neighborhood"></label></div>'+
       '<div class="xp-controls"><label class="field">Find<select id="near-category">'+
       Object.entries(categories).map(([key,[label]])=>option([key,label])).join('')+'</select></label>'+
-      '<label class="field">Within<select id="near-radius"><option value="500">500 m</option><option value="1000">1 km</option>'+
-      '<option value="3000" selected>3 km</option><option value="5000">5 km</option><option value="10000">10 km</option>'+
-      '<option value="25000">25 km</option><option value="50000">50 km</option></select></label>'+
+      '<label class="field">Within<select id="near-radius">'+window.TripCore.radiusOptions()+'</select></label>'+
       '<label class="field">Sort by<select id="near-order"><option value="DISTANCE">Nearest first</option>'+
       '<option value="POPULARITY">Most popular</option></select></label></div>'+
       '<div class="xp-line"><button type="submit" class="cpb primary" id="near-submit">Find starting point</button>'+

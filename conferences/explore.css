@@ -50,7 +50,8 @@
 .nearby gmp-place-search,.nearby gmp-place-details{display:block;width:100%;max-width:100%;margin:0;color-scheme:light}
 .nearby .xp-terms{padding-top:14px;border-top:1px solid var(--line)}
 @media(max-width:620px){
- .nearby .xp-controls:nth-child(2) label:not(:first-child){flex:1 1 108px}
+ .nearby .xp-controls:nth-child(2) label:nth-child(2){flex:1 1 106px}
+ .nearby .xp-controls:nth-child(2) label:last-child{flex:1 1 155px}
  .nearby .xp-controls,.nearby .xp-line{column-gap:8px}
  .nearby #near-submit{width:100%}
  .nearby #near-change{margin-inline:auto}

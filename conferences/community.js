@@ -248,10 +248,11 @@ function mount(el,ctx){
  }
  function programReview(){
    const sessions=programSessions();
+   if(!sessions.length)return hint('Add sessions to the conference program before setting up recaps.');
    return details('Publish the program for recaps',hint('Only session titles, identifiers and times within the conference dates are included. Review this list before publishing.')+
      details('Review '+sessions.length+' sessions',map(sessions,s=>hint(s.title+' · '+when(s))))+
      check('public','I reviewed this program and have permission to publish these session details.')+
-     (me?button('sync','Publish program'):''));
+     button('sync','Publish program'));
  }
  async function programPayload(){
    if(!checked('public'))return [];
@@ -260,15 +261,12 @@ function mount(el,ctx){
  }
  const openWarning='Anyone with a matching conference can join People. Attendance is not checked.';
  function join(){
-   frame(card('Meet people at '+ctx.conf.title,hint('Find people, compare plans and read shared session notes. '+openWarning)+
-     hint('Joining lists your name in People for this conference. Your itinerary, travel, private notes and photos stay private until you choose what to share. Hide your profile or leave People at any time.')+
-     hint('Matches use the conference title, dates and time zone. Check these details before joining.')+
-     pill(ctx.conf.start+' – '+ctx.conf.end+' · '+ctx.conf.zone)+
-     (status.isOwner?programReview():'')+
-     row(button('join','Join People','','primary')+button('retry','Refresh'))));
+   frame(card('Meet people at '+ctx.conf.title,hint('Find attendees, compare plans and read shared session notes.')+
+     hint('Joining lists your name. Your plans, notes and photos stay private until you share them. You can hide your profile or leave at any time.')+
+     hint(openWarning)+row(button('join','Join People','','primary'))));
    pageActions.join=async()=>{
      const {title,start,end,zone}=ctx.conf;
-     await save('join',{title,start,end,zone,sessions:await programPayload(),profile:{visible:true,affiliation:'',interests:''}},'You joined People. Your plans are private.','people');
+     await save('join',{title,start,end,zone,sessions:[],profile:{visible:true,affiliation:'',interests:''}},'You joined People. Your plans are private.','people');
    };
  }
  function requests(){
