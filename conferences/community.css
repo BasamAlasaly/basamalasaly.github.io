@@ -56,3 +56,8 @@
  .cmImage{max-height:35vh}
  .cmPrint,.cm{color:#111;opacity:1!important}
 }
+.cmMore{display:flex;justify-content:center;padding:12px 0}
+.cmMore>.cpb{min-height:42px}
+.cm [data-post-more],.cm [data-directory-more],.cm [data-recap-more]{margin-bottom:12px}
+.cm [data-selected][hidden],.cm [data-sources][hidden]{display:none}
+@media print{.cmMore{display:none}}

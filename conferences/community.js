@@ -13,6 +13,35 @@ const card=(title,body)=>'<section class="cmCard">'+(title?'<h3>'+h(title)+'</h3
 const details=(title,body,open=false)=>'<details class="cmCard"'+(open?' open':'')+'><summary>'+h(title)+'</summary>'+body+'</details>';
 const row=body=>'<div class="row">'+body+'</div>';
 const normal=s=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+const more=(action,title,active,id='')=>active?'<div class="cmMore">'+button(action,title,id)+'</div>':'';
+const append=(el,html)=>el.insertAdjacentHTML('beforeend',html);
+const byId=(list,added)=>{
+ const seen=new Set(list.map(x=>x.id)),unique=[];
+ for(const x of added)if(!seen.has(x.id)){seen.add(x.id);unique.push(x)}
+ return unique;
+};
+// Cursor pages are independent of item counts. A page can be empty when
+// records in that section are private or have been withdrawn. Older servers
+// returned numeric offsets for People instead.
+function pager(api,action,params={},field=action){
+ let cursor='',offset=0,hasMore=true,legacy=false;
+ const seen=new Set();
+ return {
+   get more(){return hasMore},
+   get legacy(){return legacy},
+   async next(){
+     if(!hasMore)return [];
+     const data=await api(action,{...params,cursor,...(offset?{offset}:{})});
+     legacy=!Object.hasOwn(data,'nextCursor');
+     cursor=data.nextCursor||'';offset=cursor?0:data.nextOffset||0;
+     hasMore=!!(cursor||offset);
+     const key=cursor?'c'+cursor:'o'+offset;
+     if(hasMore&&seen.has(key))throw Error('This list changed. Refresh to continue.');
+     seen.add(key);
+     return data[field]||[];
+   }
+ };
+}
 function when(e){
  const stop=e.end?(e.end.slice(0,10)===e.start.slice(0,10)?'':C.dateLabel(e.end)+' ')+C.clock(e.end)+' '+C.tz(e.end,e.endZone||e.zone):'';
  return C.dateLabel(e.start)+' · '+C.clock(e.start)+' '+C.tz(e.start,e.zone)+(stop?' – '+stop:'');
@@ -90,6 +119,8 @@ function mount(el,ctx){
  if(!Object.hasOwn(views,view))view='people';
  reset();
  let alive=true,status,me,room,people=[],local=[],links=new Map(),observer,busy=false,request=0,editGroup='',target='',selectedSession='',pendingSession=ctx.sessionId,author='',day='',pageActions={},changes={};
+ let directoryPages;
+ const knownNames=new Map();
  const $=s=>el.querySelector(s), all=s=>[...el.querySelectorAll(s)];
  const checked=name=>!!$('[data-check="'+name+'"]')?.checked;
  const picks=name=>all('[data-check="'+name+'"]:checked').map(e=>e.value);
@@ -128,7 +159,11 @@ function mount(el,ctx){
    const n=e.target,change=changes[n.dataset.check||n.dataset.input];
    if(change)run(()=>change(n));
  };
- el.oninput=e=>{if(e.target.dataset.input==='search')changes.search?.(e.target);if(e.target.dataset.text!==undefined)changes.note?.()};
+ el.oninput=e=>{
+   const input=e.target.dataset.input;
+   if(input==='search'||input==='recipientSearch')changes[input]?.(e.target);
+   if(e.target.dataset.text!==undefined)changes.note?.();
+ };
  function frame(body){
    if(!alive)return;
    observer?.disconnect();
@@ -136,6 +171,7 @@ function mount(el,ctx){
      '<div class="cmMsg" data-message hidden role="alert"></div>'+body+'</div>';
  }
  function setStatus(data){
+   if(me?.id!==data.me?.id)knownNames.clear();
    status=data;me=data.me;room=data.room;
    if(alive)ctx.setCommunityId?.(room?.id||'');
  }
@@ -162,6 +198,29 @@ function mount(el,ctx){
    if(pendingSession){selectedSession=links.get(pendingSession)?.id||'';pendingSession=''}
    local=agenda(ctx.plans,links);
  }
+ function remember(rows){
+   for(const p of rows)knownNames.set(p.id,p.name);
+   const added=byId(people,rows);
+   people.push(...added);
+   return added;
+ }
+ // Nothing from the private itinerary or overlap filters is sent to the
+ // server. A search may advance through several empty pages. Give control
+ // back to the user after a few calls even if no matching attendee is found.
+ async function nextPeople(match){
+   for(let pages=0;alive&&directoryPages.more&&pages<3;pages++){
+     const rows=await directoryPages.next();
+     if(!alive)return;
+     const added=remember(rows);
+     if(match?added.some(match):added.length||!directoryPages.legacy)return;
+   }
+ }
+ async function resolveSelected(ids){
+   const unknown=[...new Set(ids)].filter(id=>!knownNames.has(id));
+   if(!unknown.length)return;
+   const batch=await pager(api,'people',{memberIds:unknown.slice(0,12)}).next();
+   if(alive)remember(batch);
+ }
  async function show(next){
    if(!alive)return;
    const n=++request;
@@ -170,10 +229,13 @@ function mount(el,ctx){
    frame(hint('Loading '+views[view].toLowerCase()+'…')+button('retry','Refresh'));
    await identify();
    if(['people','groups','sharing'].includes(view)){
-     let offset=0;people=[];
-     do{
-       const data=await api('people',{offset});people.push(...data.people);offset=data.nextOffset;
-     }while(offset&&alive);
+     directoryPages=pager(api,'people');people=[];
+     await nextPeople();
+     if(alive&&view==='sharing'&&!target)await resolveSelected(me.shares.flatMap(s=>s.people));
+     if(alive&&target&&!people.some(p=>p.id===target)){
+       const found=await pager(api,'people',{memberIds:[target]}).next();
+       if(alive)remember(found.filter(p=>p.id===target));
+     }
    }
    if(alive&&n===request)await ({people:directory,sharing,groups,notes,recaps})[view]();
  }
@@ -218,7 +280,11 @@ function mount(el,ctx){
  }
  function directory(){
    const p=me.profile;
-   const users=people.map(person=>({...person,match:compare(person.shares,local,ctx.plans)})).sort((a,b)=>(b.match.session+b.match.activity)-(a.match.session+a.match.activity)||a.name.localeCompare(b.name));
+   const matched=new Map();
+   function evaluate(person){
+     if(!matched.has(person.id))matched.set(person.id,{...person,match:compare(person.shares,local,ctx.plans)});
+     return matched.get(person.id);
+   }
    const filters=[['saved','My people'],['session','Common sessions'],['activity','Common activities'],['overlap','Time overlaps'],['open','Open in my schedule'],['conflicts','Conflicts'],['notes','Shared notes']];
    const profile=details('My profile · '+(p.visible?'Discoverable':'Hidden'),hint('Others in People can find you by name when your profile is visible. If hidden, your name still appears on anything you share.')+
      check('visible','List '+me.name+' in People',p.visible)+
@@ -226,12 +292,19 @@ function mount(el,ctx){
      field('Research interests','<input data-interests maxlength="180" value="'+h(p.interests)+'">')+button('profile','Save profile','','primary'));
    frame(profile+requests()+card('Find attendees',row(button('retry','Refresh People and requests','','text'))+hint(openWarning+' Compare your itinerary privately with plans other attendees shared with you. All selected filters must match.')+
      field('Search people','<input type="search" data-input="search" placeholder="Name, affiliation or interest">')+
-     '<div class="cmFilters">'+map(filters,([id,t])=>check('filter',t,false,id))+'</div><span class="small" data-count aria-live="polite"></span>')+
-     '<div data-directory></div>'+(status.isOwner?host():'')+details('Membership',hint('Leaving removes your shared material, groups and profile. Your private itinerary stays on your account.')+button('leave','Leave People','','text danger')));
-   function render(){
+     '<div class="cmFilters">'+map(filters,([id,t])=>check('filter',t,false,id))+'</div><span class="small" data-count aria-live="polite"></span><div data-search-more></div>')+
+     '<div data-directory></div><div data-directory-more></div>'+(status.isOwner?host():'')+details('Membership',hint('Leaving removes your shared material, groups and profile. Your private itinerary stays on your account.')+button('leave','Leave People','','text danger')));
+   function filter(){
      const query=normal($('[data-input="search"]').value),filters=picks('filter');
-     const matches=users.filter(u=>normal([u.name,u.affiliation,u.interests].join(' ')).includes(query)&&filters.every(k=>k==='saved'?me.people.includes(u.id):k==='notes'?u.postCount:u.match[k]));
-     $('[data-count]').textContent=matches.length+' of '+users.length+' visible attendees';
+     return {active:!!(query||filters.length),matches:u=>normal([u.name,u.affiliation,u.interests].join(' ')).includes(query)&&filters.every(k=>k==='saved'?me.people.includes(u.id):k==='notes'?u.postCount:u.match[k])};
+   }
+   function render(){
+     const {active,matches:accept}=filter();
+     const matches=people.map(evaluate).filter(accept).sort((a,b)=>(b.match.session+b.match.activity)-(a.match.session+a.match.activity)||a.name.localeCompare(b.name));
+     const pending=directoryPages.more;
+     $('[data-count]').textContent=matches.length+' of '+people.length+(pending?' attendees loaded · More available':' visible attendees');
+     $('[data-search-more]').innerHTML=more('morePeople','Search remaining attendees',pending&&active);
+     $('[data-directory-more]').innerHTML=more('morePeople',active?'Find more matches':'Load more people',pending&&(!active||matches.length>0));
      $('[data-directory]').innerHTML=map(matches,u=>{
        const m=u.match,saved=me.people.includes(u.id);
        const count=(n,s,p)=>n+' '+(n===1?s:p);
@@ -242,9 +315,17 @@ function mount(el,ctx){
            ((me.sent||[]).includes(u.id)?pill('Request sent'):p.visible&&u.visible!==false?button('ask','Request to share',u.id,'text'):'')):'')+
          (m.items.length?details('View shared plans',map(m.items,({p,common,clash,addable},i)=>'<div class="cmLine">'+plan(p)+row((common?pill('In common'):clash?pill('Schedule conflict'):'')+(addable&&!common?button('add','Add to itinerary',u.id+'|'+i,'text'):''))+'</div>')):hint('No plans shared with you.'))+
          (u.postCount?button('byAuthor','Read session notes',u.id,'text'):'')+'</article>';
-     })||card('',hint(users.length?'No one matches these filters.':'No one else is visible yet. Enable your profile to help other attendees find you.'));
+     })||card('',hint(pending?'No matches in the people loaded so far.':people.length?'No one matches these filters.':'No one else is visible yet. Enable your profile to help other attendees find you.'));
    }
    render();changes.search=changes.filter=render;
+   pageActions.morePeople=async()=>{
+     const {active,matches}=filter();
+     await nextPeople(active?person=>matches(evaluate(person)):null);
+     if(alive)render();
+   };
+   $('[data-input="search"]').onkeydown=e=>{
+     if(e.key==='Enter'&&directoryPages.more){e.preventDefault();run(pageActions.morePeople)}
+   };
    pageActions.ask=id=>{
      if(confirm('Ask this person to share plans with you? They will see your name and can decline. Your own plans stay private.'))return save('requestShare',{id},'Request sent.','connect');
    };
@@ -271,7 +352,7 @@ function mount(el,ctx){
    pageActions.byAuthor=id=>{author=id;selectedSession='';return show('notes')};
    pageActions.leave=()=>{if(confirm('Remove your membership and all your contributions to this community?'))return save('leave',{},'You left this community.')};
    pageActions.add=key=>{
-     const [id,index]=key.split('|'),{p}=users.find(u=>u.id===id).match.items[index];
+     const [id,index]=key.split('|'),{p}=matched.get(id).match.items[index];
      const localId=[...links].find(([,s])=>s.id===p.sessionId)?.[0];
      return ctx.addPlan({id:localId,kind:p.kind,title:p.title,start:p.start,end:p.end||'',zone:p.zone,endZone:p.endZone||p.zone,location:p.location||''});
    };
@@ -282,36 +363,90 @@ function mount(el,ctx){
      if(!sessions.length)throw Error('Review the program and confirm permission first.');
      return save('syncProgram',{sessions},'Conference program published.');
    };
-   pageActions.members=async()=>{
-     const {members}=await api('members');if(!alive)return;
-     $('[data-members]').innerHTML=map(members,m=>'<div class="cmHead"><b>'+h(m.name)+'</b>'+(m.id!==me.id?button('remove','Remove',m.id,'text danger'):pill('You'))+'</div>');
-   };
+   function moderation(action,field,title,format,empty){
+     let stream,count=0;
+     const next='next'+field;
+     async function read(first){
+       if(first){stream=pager(api,field);count=0}
+       const batch=await stream.next();if(!alive)return;
+       const container=$('[data-'+field+']');
+       if(first)container.innerHTML='<div data-'+field+'-list></div><div data-'+field+'-more></div>';
+       count+=batch.length;
+       append($('[data-'+field+'-list]'),map(batch,format));
+       $('[data-'+field+'-more]').innerHTML=more(next,title,stream.more)||(!count?hint(empty):'');
+     }
+     pageActions[action]=()=>read(true);
+     pageActions[next]=()=>read(false);
+   }
+   moderation('members','members','Load more members',m=>'<div class="cmHead"><b>'+h(m.name)+'</b>'+(m.id!==me.id?button('remove','Remove',m.id,'text danger'):pill('You'))+'</div>','No members.');
    pageActions.remove=id=>{if(confirm('Remove this person’s contributions and prevent them from rejoining People at this conference?'))return save('removeMember',{id},'Membership revoked.')};
-   pageActions.review=async()=>{
-     const {reports}=await api('reports');if(!alive)return;
-     $('[data-reports]').innerHTML=map(reports,r=>card(r.sessionTitle,hint(r.name+' · '+r.reason)+'<p class="cmText">'+h(r.text)+'</p>'+(r.image?button('image','View image',r.id):'')+row(button('restore','Restore',r.id)+button('delete','Delete',r.id,'text danger'))))||hint('No pending reports.');
-   };
+   moderation('review','reports','Load more reports',r=>card(r.sessionTitle,hint(r.name+' · '+r.reason)+'<p class="cmText">'+h(r.text)+'</p>'+(r.image?button('image','View image',r.id):'')+row(button('restore','Restore',r.id)+button('delete','Delete',r.id,'text danger'))),'No pending reports.');
    pageActions.restore=id=>{if(confirm('Restore this contribution for everyone in People?'))return save('restorePost',{id},'Contribution restored.')};
    postControls();
    return details('Manage People and reports',(!room.sessions.length?programReview():'')+row(button('members','Manage members','','text')+button('review','Review reports','','text'))+'<div data-members></div><div data-reports></div>');
  }
+ const personName=id=>knownNames.get(id)||'Saved attendee · '+id.slice(-5);
  function recipientList(key,list,selected){
-   const unavailable=selected.filter(id=>!list.some(p=>p.id===id));
-   return '<div class="cmChoices">'+map(list,p=>check(key,p.name,selected.includes(p.id),p.id))+map(unavailable,id=>check(key,'Hidden attendee · '+id.slice(-5),true,id))+'</div>';
+   const chosen=new Set(selected),available=new Set(list.map(p=>p.id));
+   return '<div class="cmChoices">'+map(list,p=>check(key,p.name,chosen.has(p.id),p.id))+
+     map(selected.filter(id=>!available.has(id)),id=>check(key,personName(id),true,id))+'</div>';
  }
+ // Retain checked recipients outside the current page or search, including
+ // attendees who have hidden their profiles since the original grant.
+ function choosePeople(key,selected){
+   const id='[data-choices="'+key+'"]';
+   function choices(checked,query=''){
+     const shown=people.filter(p=>!query||normal(p.name).includes(query));
+     return recipientList(key,shown,checked)+
+       (!shown.length?hint(query||directoryPages.more?'No matching names in the current list.':'No discoverable attendees yet.'):'')+
+       more('moreRecipients',query?'Find more matching names':'Load more people',directoryPages.more);
+   }
+   const input=()=>normal($('[data-input="recipientSearch"]').value);
+   const refresh=()=>{$(id).innerHTML=choices(picks(key),input())};
+   changes.recipientSearch=refresh;
+   pageActions.moreRecipients=async()=>{
+     const query=input();
+     await nextPeople(query?p=>normal(p.name).includes(query):null);
+     if(alive)refresh();
+   };
+   return field('Filter by name','<input type="search" data-input="recipientSearch" placeholder="Search people">')+
+     '<div data-choices="'+key+'">'+choices(selected)+'</div>';
+ }
+ function groupChoices(selected){
+   let count=12;
+   function choices(){
+     const visible=me.groups.slice(0,count),known=new Set(visible.map(g=>g.id));
+     for(const group of me.groups)if(selected.includes(group.id)&&!known.has(group.id))visible.push(group);
+     return recipientList('group',visible,selected)+more('moreGroups','Show more groups',visible.length<me.groups.length);
+   }
+   pageActions.moreGroups=()=>{selected=picks('group');count+=12;$('[data-group-choices]').innerHTML=choices()};
+   return '<div data-group-choices>'+choices()+'</div>';
+ }
+ let groupCount=12;
  function groups(){
    const group=me.groups.find(g=>g.id===editGroup)||{name:'',members:[]};
    const person=people.find(p=>p.id===target);
    if(target&&!person)return frame(card('Person unavailable',hint('This person no longer appears in People.')+button('view','Return to People','people')));
    const selected=person?[...new Set([...group.members,target])]:group.members;
    const affected=g=>me.shares.filter(s=>s.groups.includes(g.id));
+   const groupRows=list=>map(list,g=>'<div class="cmHead cmLine"><div><b>'+h(g.name)+'</b>'+hint(g.members.length+' members · '+affected(g).length+' shared entries')+'</div>'+row(button('edit','Edit',g.id)+button('discard','Delete',g.id,'text danger'))+'</div>');
+   const groupPager=()=>more('nextGroups','Show more groups',groupCount<me.groups.length);
    frame((person?card('Add '+person.name+' to a group',hint('Edit an existing group or create one below. Review the previously shared entries before saving.')):'')+card('My groups',hint('A private list for this conference. Adding someone gives them immediate access to everything already shared with that group. Removal ends group access, though another group or direct share may still apply.')+
-     map(me.groups,g=>'<div class="cmHead cmLine"><div><b>'+h(g.name)+'</b>'+hint(g.members.length+' members · '+affected(g).length+' shared entries')+'</div>'+row(button('edit','Edit',g.id)+button('discard','Delete',g.id,'text danger'))+'</div>'))+
+     '<div data-group-list>'+groupRows(me.groups.slice(0,groupCount))+'</div><div data-group-more>'+groupPager()+'</div>')+
      card(group.id?'Edit '+group.name:'Create a group',field('Group name','<input data-name maxlength="48" placeholder="Lab colleagues" value="'+h(group.name)+'">')+
-       (people.length||group.members.length?recipientList('member',people,selected):hint('Add people once another attendee makes their profile or plans visible to you.'))+
+       choosePeople('member',selected)+
        (affected(group).length?details('Previously shared with this group',map(affected(group),plan)):'')+
        row(button('group',group.id?'Save group':'Create group','','primary')+(group.id?button('edit','Cancel') :''))));
-   pageActions.edit=id=>{editGroup=id;groups();$('[data-name]').focus()};
+   pageActions.edit=async id=>{
+     const existing=me.groups.find(g=>g.id===id);
+     if(existing)await resolveSelected(existing.members);
+     if(!alive)return;
+     editGroup=id;groups();$('[data-name]').focus();
+   };
+   pageActions.nextGroups=()=>{
+     append($('[data-group-list]'),groupRows(me.groups.slice(groupCount,groupCount+12)));
+     groupCount+=12;$('[data-group-more]').innerHTML=groupPager();
+   };
    pageActions.discard=id=>{
      if(confirm('Delete this group and revoke access through it?'))return save('saveGroups',{groups:me.groups.filter(g=>g.id!==id)},'Group deleted.');
    };
@@ -348,14 +483,13 @@ function mount(el,ctx){
    const categories={flight:'Flights',hotel:'Hotel check-in and checkout',activity:'Activities',session:'Conference events',old:'No longer on my itinerary'};
    const categorize=x=>!entries.has(x.id)?'old':['checkin','checkout'].includes(x.kind)?'hotel':x.kind;
    const rows=[...local,...me.shares.filter(s=>!entries.has(s.id))].filter(x=>!direct||originals.get(x.id)?.audience!=='all');
-   const members=new Map(people.map(x=>[x.id,x.name]));
    const newGrant=x=>{
      const saved=originals.get(x.id);
      if(direct&&saved)return {...saved,people:[...new Set([...saved.people,target])]};
      return {...x,audience:'selected',people:direct?[target]:[],groups:[]};
    };
    const audience=x=>x.audience==='all'?'Everyone in People':
-     [...me.groups.filter(g=>x.groups.includes(g.id)).map(g=>g.name+' (group)'),...x.people.map(id=>members.get(id)||'Hidden attendee')].join(', ')||'Choose an audience';
+     [...me.groups.filter(g=>x.groups.includes(g.id)).map(g=>g.name+' (group)'),...x.people.map(personName)].join(', ')||'Choose an audience';
    const manage=!direct&&me.shares.length?button('clear','Stop all agenda sharing','','text danger'):'';
    pageActions.clear=()=>{if(confirm('Withdraw every shared itinerary entry? Shared notes and your profile are separate.'))return save('unshare',{},'Agenda withdrawn.')};
    if(room.agendaExpired)return frame(card('Agenda sharing has ended',hint('Travel and calendar entries are hidden. Your profile and session notes remain available until you withdraw them.')+manage));
@@ -393,8 +527,8 @@ function mount(el,ctx){
      if(!draft.size)throw Error('Select one or more entries first.');
      const x=draft.get(id)||{people:[],groups:[],audience:'selected'};
      frame(card(id?x.title:'All '+draft.size+' selected entries',field('Who can see this?','<select data-input="access">'+option('selected','Selected people and groups',x.audience)+option('all','Everyone in People',x.audience)+'</select>')+
-       '<div data-selected><h4>My groups</h4>'+recipientList('group',me.groups,x.groups)+(me.groups.length?hint('This includes anyone added to those groups later.'):hint('Create reusable lists under Groups.'))+
-       '<h4>People</h4>'+recipientList('recipient',people,x.people)+(!people.length?hint('No discoverable attendees yet.'):'')+'</div>'+row(button('apply','Apply to selection',id,'primary')+button('back','Cancel'))));
+       '<div data-selected><h4>My groups</h4>'+groupChoices(x.groups)+(me.groups.length?hint('This includes anyone added to those groups later.'):hint('Create reusable lists under Groups.'))+
+       '<h4>People</h4>'+choosePeople('recipient',x.people)+'</div>'+row(button('apply','Apply to selection',id,'primary')+button('back','Cancel'))));
      changes.access=n=>{$('[data-selected]').hidden=n.value==='all'};changes.access($('[data-input="access"]'));
    }
    pageActions.audience=choose;pageActions.allAudience=()=>choose('');
@@ -417,6 +551,7 @@ function mount(el,ctx){
      if(list.some(s=>s.audience!=='all'&&!s.groups.length&&!s.people.length))throw Error('Choose an audience for each checked entry or set one for all selected entries.');
      frame(card('Preview what others see',hint('Your name appears as '+me.name+'. Only the entries shown below will be shared. Saving removes any previous entries you unchecked.')+
        field('View as','<select data-input="as">'+option('*','All selected entries','*')+option('','Anyone in People')+map(people,p=>option(p.id,p.name))+'</select>')+
+       '<div data-more-preview>'+more('morePreview','Load more people',directoryPages.more)+'</div>'+
        '<div data-preview></div>'+(list.length?check('safe','I reviewed all entries and removed confidential, booking and payment details.'):'')+
        row(button('publish',list.length?'Save sharing':'Withdraw agenda','','primary')+button('back','Back to selection'))));
      changes.as=n=>{
@@ -424,6 +559,13 @@ function mount(el,ctx){
        $('[data-preview]').innerHTML=map(subset,x=>'<div class="cmLine">'+plan(x)+(n.value==='*'?pill(audience(x)):'')+'</div>')||hint('No visible plans.');
      };
      changes.as($('[data-input="as"]'));
+     pageActions.morePreview=async()=>{
+       const count=people.length;
+       await nextPeople();if(!alive)return;
+       append($('[data-input="as"]'),map(people.slice(count),p=>option(p.id,p.name)));
+       $('[data-more-preview]').innerHTML=more('morePreview','Load more people',directoryPages.more);
+       changes.as($('[data-input="as"]'));
+     };
    };
    pageActions.publish=()=>{
      if(draft.size&&!checked('safe'))throw Error('Confirm you reviewed the preview.');
@@ -455,9 +597,17 @@ function mount(el,ctx){
  async function notes(){
    const sessions=[...new Map([...room.sessions,...links.values()].filter(s=>onProgram(s.start)).map(s=>[s.id,s])).values()].sort((a,b)=>a.start.localeCompare(b.start));
    const session=sessions.find(s=>s.id===selectedSession);
-   const res=await api('posts',session?{sessionId:session.id}:{});
+   const stream=pager(api,'posts',{...(session?{sessionId:session.id}:{}),...(author?{authorId:author}:{})});
+   const accept=p=>(!author||p.authorId===author)&&(!session||p.sessionId===session.id);
+   const posts=(await stream.next()).filter(accept);
    if(!alive)return;
-   const posts=author===me.id?me.posts.filter(p=>!session||p.sessionId===session.id):res.posts.filter(p=>!author||p.authorId===author);
+   if(stream.legacy&&author===me.id&&me.posts?.length&&!stream.more)posts.push(...byId(posts,me.posts.filter(accept)));
+   const renderPosts=list=>map(list,p=>card(p.sessionTitle,row(pill(p.name)+pill(C.dateLabel(p.date))+(p.hidden?pill('Under review'):'')+
+       (p.aiText?pill('Text approved for recap'):'')+(p.aiImage?pill('Image approved for recap'):''))+
+       (p.text?'<p class="cmText">'+h(p.text)+'</p>':'')+(p.image?button('image','View shared image',p.id):'')+
+       row((!session?button('openSession','Open session',p.sessionId,'text'):'')+
+         (p.authorId===me.id||status.isOwner?button('delete',p.authorId===me.id?'Withdraw':'Remove',p.id,'text danger'):button('report','Report',p.id,'text danger')))));
+   const postPager=()=>more('moreNotes','Load more contributions',stream.more)||(!posts.length?hint('No contributions here yet.'):'');
    const mine=ctx.items.find(e=>links.get(e.id)?.id===session?.id&&session);
    const records=mine?ctx.records.filter(r=>r.conferenceId===ctx.conf.id&&r.itemId===mine.id):[];
    const note=records.find(r=>r.recordType==='note')?.text;
@@ -477,12 +627,14 @@ function mount(el,ctx){
      (author&&author!==me.id?hint('Showing contributions by '+(posts[0]?.name||'one attendee')+'.'):'')+
      (!sessions.length?hint('Add a session to your conference program first.'):''))
      +(session?compose:'')+
-     (map(posts,p=>card(p.sessionTitle,row(pill(p.name)+pill(C.dateLabel(p.date))+(p.hidden?pill('Under review'):'')+
-       (p.aiText?pill('Text approved for recap'):'')+(p.aiImage?pill('Image approved for recap'):''))+
-       (p.text?'<p class="cmText">'+h(p.text)+'</p>':'')+(p.image?button('image','View shared image',p.id):'')+
-       row((!session?button('openSession','Open session',p.sessionId,'text'):'')+
-         (p.authorId===me.id||status.isOwner?button('delete',p.authorId===me.id?'Withdraw':'Remove',p.id,'text danger'):button('report','Report',p.id,'text danger')))))||
-       hint('No contributions here yet.')));
+     '<div data-post-list>'+renderPosts(posts)+'</div><div data-post-more>'+postPager()+'</div>');
+   pageActions.moreNotes=async()=>{
+     const batch=byId(posts,(await stream.next()).filter(accept));
+     if(!alive)return;
+     posts.push(...batch);
+     append($('[data-post-list]'),renderPosts(batch));
+     $('[data-post-more]').innerHTML=postPager();
+   };
    let image='';
    changes.note=()=>{$('[data-check="reviewed"]').checked=false};
    function resetImage(){
@@ -520,36 +672,93 @@ function mount(el,ctx){
    pageActions.mine=()=>{author=me.id;return show('notes')};
    postControls();
  }
- const recapList=date=>api('recap.list',{roomId:room.id,...(date?{date}:{})});
+ const recapList=(date,cursor='')=>api('recap.list',{cursor,...(date?{date}:{})});
+ // A source page can have zero visible entries and still have a successor.
+ // Keep its opaque, revision-bound cursor separate from the sessions cursor.
+ async function nextSources(date,s){
+   const previous=s.nextSourceCursor;
+   const page=await api('recap.sources',{date,sessionId:s.id,cursor:previous});
+   if(!alive)return [];
+   if(previous&&page.nextSourceCursor===previous)throw Error('Refresh this recap to load more sources.');
+   const batch=byId(s.sources,page.sources);
+   s.sources.push(...batch);s.nextSourceCursor=page.nextSourceCursor;
+   return batch;
+ }
+ function sourcePhotos(sources){
+   const images=sources.flatMap(src=>(src.images||[]).map(im=>({...im,by:src.name})));
+   return map(images,img=>'<figure><span data-image="'+h(img.id)+'" data-caption="'+h(img.caption||'Shared by '+img.by)+'">Loading image…</span><figcaption>'+h(img.caption||'Shared by '+img.by)+'</figcaption></figure>');
+ }
+ const sourceText=list=>map(list,src=>'<div class="cmLine"><b>'+h(src.name)+'</b><p class="cmText">'+h(src.text)+'</p></div>');
+ const sourceTitle=s=>'Sources · '+s.sources.length+(s.nextSourceCursor?'+':'');
+ const takeaway=s=>s.summary||(s.sources.some(x=>x.text)?'No AI summary available yet. See the source notes below.':s.nextSourceCursor?'More contributions are available to review.':'No notes were shared for this recap.');
+ function recapSession(s,index,print=false){
+   s.sources??=[];
+   return '<article class="cmCard">'+row(pill(C.clock(s.start))+(s.summary?pill('AI summary'):''))+'<h3>'+h(s.title)+'</h3>'+
+     '<p class="cmText" data-summary="'+index+'">'+h(takeaway(s))+'</p>'+
+     '<div data-photos="'+index+'">'+sourcePhotos(s.sources)+'</div>'+
+     (s.sources.length||s.nextSourceCursor?'<div data-sources="'+index+'">'+details(sourceTitle(s),'<div data-source-list="'+index+'">'+sourceText(s.sources)+'</div>',print)+'</div>':'')+
+     (print?'':'<div data-sources-more="'+index+'">'+more('moreSources','Load more sources',s.nextSourceCursor,index)+'</div>'+button('openSession','See session notes',s.id,'text'))+'</article>';
+ }
  function recapDay(d,print=false){
-   const session=(s)=>{
-     const images=(s.sources||[]).flatMap(src=>(src.images||[]).map(im=>({...im,by:src.name})));
-     return '<article class="cmCard">'+row(pill(C.clock(s.start))+(s.summary?pill('AI summary'):''))+'<h3>'+h(s.title)+'</h3>'+
-       '<p class="cmText">'+h(s.summary||(s.sources?.some(x=>x.text)?'No AI summary available yet. See the source notes below.':'No notes were shared for this recap.'))+'</p>'+
-       map(images,img=>'<figure><span data-image="'+h(img.id)+'" data-caption="'+h(img.caption||'Shared by '+img.by)+'">Loading image…</span><figcaption>'+h(img.caption||'Shared by '+img.by)+'</figcaption></figure>')+
-       (s.sources?.length?details('Sources · '+s.sources.length,map(s.sources,src=>'<div class="cmLine"><b>'+h(src.name)+'</b><p class="cmText">'+h(src.text)+'</p></div>'),print):'')+
-       (print?'':button('openSession','See session notes',s.id,'text'))+'</article>';
-   };
-   return '<section class="cmDay"><h2>'+h(C.dateLabel(d.date,true))+'</h2>'+map(d.sessions,session)+'</section>';
+   return '<section class="cmDay"><h2>'+h(C.dateLabel(d.date,true))+'</h2><div data-recap-list>'+map(d.sessions,(s,i)=>recapSession(s,i,print))+'</div></section>';
+ }
+ async function loadPhotos(nodes){
+   const queue=[...nodes];
+   const worker=async()=>{while(queue.length&&alive){const target=queue.shift();await insertImage(target,target.dataset.image)}};
+   await Promise.all(Array.from({length:3},worker));
  }
  async function recaps(){
-   const {days,pending}=await recapList(day);
+   const result=await recapList(day);
    if(!alive)return;
+   const {days}=result;
+   let {pending,nextCursor}=result;
    const chosen=days.find(d=>d.date===day)||days.find(d=>d.sessions?.length)||days[0];
    day=chosen?.date||'';
+   const waiting=()=>pending?hint('Some summaries are still pending. Refresh later to check for updates.'):'';
+   const next=()=>more('moreSessions','Load more sessions',nextCursor);
    frame(card('Daily recaps',(!room.sessions.length?hint('Recaps become available once the program has been published and a conference day has ended.'):'')+hint('Each day’s recap uses only notes and images approved by contributors. AI can make mistakes. Check the original sources.')+
      row(map(days,d=>button('day',C.dateLabel(d.date),d.date,d.date===day?'primary':'secondary')))+
-     (pending?hint('Some summaries are still pending. Refresh later to check for updates.'):'')+
+     '<div data-recap-status>'+waiting()+'</div>'+
      row(button('retry','Refresh','','text')+(days.length?button('print','Print or save all days as PDF','','text'):'')+
        (status.isOwner&&day?button('generate','Generate closed day',day,'text'):'')))+
-     (chosen?recapDay(chosen):hint('No completed conference days yet.')));
-   const photos=all('[data-image]');
+     (chosen?recapDay(chosen)+'<div data-recap-more>'+next()+'</div>':hint('No completed conference days yet.')));
    if(window.IntersectionObserver){
      observer=new IntersectionObserver(entries=>{
-       for(const x of entries)if(x.isIntersecting){observer?.unobserve(x.target);insertImage(x.target,x.target.dataset.image)}
+       const nodes=entries.filter(x=>x.isIntersecting).map(x=>x.target);
+       nodes.forEach(target=>observer?.unobserve(target));
+       loadPhotos(nodes);
      },{rootMargin:'250px'});
-     photos.forEach(x=>observer.observe(x));
-   }else for(const target of photos)insertImage(target,target.dataset.image);
+   }
+   const observeNew=()=>{
+     const photos=all('[data-image]:not([data-requested])');
+     for(const node of photos)node.dataset.requested='true';
+     if(observer)photos.forEach(node=>observer.observe(node));
+     else loadPhotos(photos);
+   };
+   observeNew();
+   pageActions.moreSessions=async()=>{
+     const page=await recapList(day,nextCursor);if(!alive)return;
+     const batch=byId(chosen.sessions,page.days.find(d=>d.date===day).sessions);
+     const base=chosen.sessions.length;
+     chosen.sessions.push(...batch);
+     pending||=page.pending;nextCursor=page.nextCursor;
+     $('[data-recap-status]').innerHTML=waiting();
+     append($('[data-recap-list]'),map(batch,(s,i)=>recapSession(s,base+i)));
+     $('[data-recap-more]').innerHTML=next();
+     observeNew();
+   };
+   pageActions.moreSources=async index=>{
+     const s=chosen.sessions[Number(index)];
+     if(!s?.nextSourceCursor)return;
+     const batch=await nextSources(day,s);if(!alive)return;
+     append($('[data-photos="'+index+'"]'),sourcePhotos(batch));
+     append($('[data-source-list="'+index+'"]'),sourceText(batch));
+     $('[data-sources="'+index+'"] summary').textContent=sourceTitle(s);
+     $('[data-sources="'+index+'"]').hidden=!s.sources.length&&!s.nextSourceCursor;
+     $('[data-sources-more="'+index+'"]').innerHTML=more('moreSources','Load more sources',s.nextSourceCursor,index);
+     $('[data-summary="'+index+'"]').textContent=takeaway(s);
+     observeNew();
+   };
    pageActions.openSession=id=>{selectedSession=id;author='';return show('notes')};
    pageActions.day=id=>{day=id;return show('recaps')};
    pageActions.generate=async date=>{
@@ -561,16 +770,24 @@ function mount(el,ctx){
      if(!confirm('Prepare a private copy of all available days with approved sources and images? Keep saved copies within this conference.'))return;
      const full=[];
      for(const d of days){
-       const data=await recapList(d.date);
-       const detail=data.days.find(x=>x.date===d.date);
-       if(detail)full.push(detail);
+       const detail={date:d.date,sessions:[]};
+       let cursor='';
+       do{
+         const page=await recapList(d.date,cursor);if(!alive)return;
+         for(const session of page.days.find(x=>x.date===d.date).sessions){
+           session.sources??=[];
+           while(alive&&session.nextSourceCursor)await nextSources(d.date,session);
+           if(!alive)return;
+           detail.sessions.push(session);
+         }
+         cursor=page.nextCursor;
+       }while(cursor);
+       full.push(detail);
      }
      frame('<div class="cmPrint">'+row(button('view','Back to recaps','recaps')+button('again','Print or save as PDF','','primary'))+'<h2>'+h(room.title)+'</h2>'+
        hint('Conference recaps · For people in this conference. Check AI summaries against the cited contributions.')+map(full,d=>recapDay(d,true))+'</div>');
      if(!alive)return;
-     const queue=all('[data-image]');
-     const worker=async()=>{while(queue.length&&alive){const target=queue.shift();await insertImage(target,target.dataset.image)}};
-     await Promise.all(Array.from({length:3},worker));
+     await loadPhotos(all('[data-image]'));
      pageActions.again=()=>window.print();
      if(alive)window.print();
    };

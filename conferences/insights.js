@@ -215,8 +215,9 @@ function drawStats(s){
   const events=Object.keys(c).filter(f=>labels[f]).sort((a,b)=>c[b]-c[a]);
   const features=events.map(f=>[labels[f],number(c[f]),number(r.reach[f]),pct(r.reach[f],r.users)]);
   const named=r.named?.length?'<p class="insFine">Named reports are optional and span all dates and conferences.</p>'+
-   detailTable('Named reports · '+r.named.length+(r.truncated?'+':''),['Name','Last report','Views','Picks','Imports','Edits','Notes','Files','Exports'],
-      r.named.map(person=>[person.name,new Date(person.updated).toLocaleString(),...legacy.map(key=>number(person.counts[key]))])):'';
+   detailTable('Named reports · '+r.named.length+(r.nextNamed?'+':''),['Name','Last report','Views','Picks','Imports','Edits','Notes','Files','Exports'],
+      r.named.map(person=>[person.name,new Date(person.updated).toLocaleString(),...legacy.map(key=>number(person.counts[key]))]))+
+    (r.nextNamed?'<button type="button" class="cpb text" data-ins="more-names">Load more named reports</button>':''):'';
   return '<div class="insCounts">'+totals+'</div>'+
     (!r.users?'<p class="insEmpty">No recorded activity for this selection. Try another filter or refresh after using the planner.</p>':
     '<div class="insPanels"><section><div class="insLine"><h3>Daily activity</h3><select aria-label="Trend measure" data-ins="plot">'+
@@ -281,7 +282,24 @@ function renderHome(panel){
     if(k==='plot'){home(s);s.home.querySelector('[data-ins="plot"]')?.focus({preventScroll:true});return}
     requestReport(s,k);
   };
-  panel.onclick=e=>{if(e.target.closest('button')?.dataset.ins==='refresh')requestReport(s)};
+  panel.onclick=async e=>{
+    const b=e.target.closest('button');
+    if(!b||!current(s)||!owner())return;
+    if(b.dataset.ins==='refresh')return requestReport(s);
+    if(b.dataset.ins!=='more-names'||b.disabled||!s.report?.nextNamed)return;
+    const report=s.report,query=s.query;
+    b.disabled=true;b.textContent='Loading…';
+    try{
+      const next=await call(s,'named',{cursor:report.nextNamed});
+      if(!current(s)||!owner()||query!==s.query||report!==s.report)return;
+      report.named.push(...next.named);report.nextNamed=next.nextNamed;
+      home(s);
+      const tables=panel.querySelectorAll?.('details');
+      if(tables?.length)tables[tables.length-1].open=true;
+    }catch{
+      if(current(s)&&query===s.query&&mounted(b)){b.disabled=false;b.textContent='Try loading more reports again'}
+    }
+  };
   home(s);
 }
 window.TripInsights=Object.freeze({sync,track,renderHome,settings,reset,isOwner:owner});
