@@ -120,17 +120,56 @@
     return {scope:owner, id, data, job:owner === LOCAL ? null : {op, nonce:token()}};
   }
 
-  async function save(records) {
-    const owner = requireScope();
+  // A replacement updates the itinerary and drops conflicting session picks
+  // in one local transaction. Never delete the events, notes or file originals.
+  async function save(records, removeIds = []) {
+    const owner = requireScope(), epoch = generation;
     const copy = clone(records);
     if (!Array.isArray(copy) || !copy.every(validRecord)) throw new Error('Invalid conference record.');
+    if (!Array.isArray(removeIds) || !removeIds.every(idOK)) throw new Error('Invalid record ID.');
+    const removals = new Set(removeIds);
+    if (copy.some(r => removals.has(r.id))) throw new Error('Cannot save and remove the same record.');
     await rowsFor(owner, (map,tx) => {
+      if (owner !== scope || epoch !== generation) throw new Error('Your account changed. Please try again.');
+      const conference = copy.length ? copy[0].conferenceId : map.get(removals.values().next().value)?.data?.conferenceId;
+      if (removals.size && copy.some(r => r.conferenceId !== conference)) throw new Error('Check the selected conference.');
+      for (const id of removals) {
+        const pick = map.get(id)?.data;
+        if (pick?.recordType !== 'pick' || pick.conferenceId !== conference) {
+          throw new Error('That session pick changed. Review your itinerary and try again.');
+        }
+      }
+      // Keep mixed writes together in the durable outbox, even after a reload
+      // or when other queued work would push them over a normal batch boundary.
+      const replace = removals.size || (copy.length > 1 && copy.some(r => map.get(r.id)?.data));
+      let batch;
+      if (owner !== LOCAL && replace) {
+        // If an offline pick is replaced again, its previous removal must still
+        // travel with the final selection. Merge any affected outbox groups.
+        const ids = [...removals,...copy.map(r => r.id)];
+        const prior = new Set(ids.map(id => map.get(id)?.job?.batch).filter(Boolean));
+        batch = prior.values().next().value || token();
+        prior.delete(batch);
+        if (prior.size) for (const entry of map.values()) {
+          if (prior.has(entry.job?.batch)) tx.set({...entry,job:{...entry.job,batch}});
+        }
+      }
+      const put = (id,data) => {
+        const entry = row(owner,id,data,data ? 'put' : 'delete');
+        const group = batch || map.get(id)?.job?.batch;
+        if (group && entry.job) entry.job.batch = group;
+        tx.set(entry);
+      };
       for (const r of copy) {
         const previous = map.get(r.id);
         if (r.recordType === 'file' || previous?.data?.recordType === 'file') {
           throw new Error('Use the attachment controls to edit files.');
         }
-        tx.set(row(owner,r.id,r,'put'));
+        put(r.id,r);
+      }
+      for (const id of removals) {
+        if (owner === LOCAL) tx.drop(id);
+        else put(id,null);
       }
     });
     if (owner === scope) requestSync();
@@ -238,12 +277,15 @@
     while (generation === epoch && scope === owner && online()) {
       const waiting = (await rowsFor(owner)).rows.filter(r => r.job);
       if (!waiting.length || epoch !== generation || owner !== scope) return;
+      const writes = waiting.filter(r => r.job.op !== 'upload' && r.job.op !== 'removeFile');
+      const batchId = writes[0]?.job.batch;
       const group = [];
       let bytes = 0;
       // Split long programs into requests below Firestore's transport limits.
       // Upload one original at a time so a photo never delays queued notes.
-      for (const r of waiting) {
-        if (r.job.op === 'upload' || r.job.op === 'removeFile') continue;
+      for (const r of writes) {
+        if (r.job.batch !== batchId) continue;
+        if (batchId) { group.push(r); continue; }
         const size = new TextEncoder().encode(JSON.stringify(r.data)).length + 512;
         if (group.length && (group.length >= 400 || bytes + size > 7500000)) break;
         bytes += size;

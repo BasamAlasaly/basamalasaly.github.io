@@ -43,6 +43,7 @@ function show(title,content,actions='',className=''){
 sheet.addEventListener('close',()=>{if(sheet.open)return;modalURLs.forEach(x=>URL.revokeObjectURL(x));modalURLs=[];sheet.innerHTML=''});
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function switchConference(id){
+ conflictDialog?.close('cancel');
  window.TripExplore?.reset();
  settings(selKey,id);conf=confs.find(c=>c.id===id)||C.psb;
  day='';query='';type='';rec=false;more.clear();undo=null;
@@ -56,7 +57,7 @@ function index(){
  items=[...map.values()].sort((a,b)=>start(a)-start(b));
  chosen=new Set(group.filter(x=>x.recordType==='pick'&&map.has(x.itemId)).map(r=>r.itemId));
  travel=items.filter(x=>x.kind!=='session');
- plans=items.filter(x=>x.kind!=='session'||chosen.has(x.id));
+ plans=items.filter(x=>x.kind==='session'?chosen.has(x.id):!x.excludedFromItinerary);
  notes=items.filter(x=>noteFor(x.id)||filesFor(x.id).length);
 }
 const noteFor=id=>records.find(r=>r.recordType==='note'&&r.itemId===id);
@@ -65,6 +66,7 @@ function ready(){const s=S.status();return s.mode==='local'||!!s.user}
 async function refresh(){
  const n=++epoch, s=S.status(),identity=s.user?.uid||(s.mode==='local'?'local':'');
  if(active!==identity){
+   conflictDialog?.close('cancel');
    window.TripExplore?.reset();
    if(sheet.open)sheet.close();document.querySelector('dialog.assistant')?.close();
    active=identity;records=[];selKey='planner:active:'+identity;
@@ -84,35 +86,34 @@ function details(e){
 }
 // Index the shortcuts by stable program IDs. All timing and location
 // information comes from the same records used by the itinerary.
-const mainPaper='psb-s3-paper-1';
 const observerStops=new Map([
+  ['psb-s3-paper-1', ['Ambient AI scribes','Basam Alasaly']],
   ['psb-s3-discussion', ['Observer Consortium','Session 3 discussion']],
   ['psb-poster-29', ['WATCH-SS','Matthew Hill']],
   ['psb-poster-18', ['Clinical notes','Aishwarya Raj']],
   ['psb-poster-104', ['MedVidDeID','Sriharsha Mopidevi']]
 ]);
-function isPresenter(){
- const s=S.status();
- // The personal offline copy belongs to Basam. A colleague, including
- // another organizer, should never inherit that label from their role alone.
- return s.mode==='local'||(s.admin&&s.user?.displayName?.trim().toLowerCase()==='basam alasaly');
-}
+const isObserver=e=>conf.id===C.psb.id&&e?.legacy&&observerStops.has(e.id);
+const recommended=e=>isObserver(e)||!!e.recommend;
 function observerPanel(){
- const paper=map.get(mainPaper);
- if(conf.id!==C.psb.id||page()!=='program'||!paper?.legacy)return '';
- const related=[...observerStops].map(([id,[title,who]])=>{
-   const e=map.get(id);
-   if(!e?.legacy)return '';
-   const poster=e.type==='Poster',time=clock(e.start),board=poster?e.location.split('·').at(-1).trim():'';
-   const caption=time+(board?' · '+board:'');
-   const label=(poster?'View poster':'View discussion')+' · '+title+' · '+who+' · '+caption;
-   return '<button type="button" class="observerLink" data-do="spot" data-id="'+h(id)+'" aria-label="'+h(label)+'"><strong>'+h(title)+'</strong>'+icon('down')+'<span>'+h(who)+'</span><small>'+h(caption)+'</small></button>';
+ if(page()!=='program'||conf.id!==C.psb.id)return '';
+ const events=items.filter(isObserver);
+ if(!events.length)return '';
+ const complete=events.every(e=>chosen.has(e.id));
+ const date=fmtDay(events[0].start)+' · '+tz(events[0].start,events[0].zone);
+ const add=btn('pick-observer',complete?'All added':'Add all','secondary','',complete?'check':'plus',
+   complete?'disabled aria-label="All Observer events added"':'aria-label="Add all Observer events to my itinerary"');
+ const links=events.map(e=>{
+   const [title,who]=observerStops.get(e.id),time=clock(e.start),added=chosen.has(e.id);
+   const kind=e.type==='Paper'?'talk':e.type.toLowerCase();
+   const label=['View '+kind,title,who,time,e.location].join(' · ')+(added?' · Added':'');
+   return '<button type="button" class="observerLink" data-do="spot" data-id="'+h(e.id)+'" aria-label="'+h(label)+'"'+(added?' data-added':'')+'>'+
+     '<strong>'+h(title)+'</strong><span>'+h(who)+'</span><small><b>'+h(time)+'</b> '+h(e.location)+'</small>'+icon(added?'check':'down')+'</button>';
  }).join('');
- return '<section class="observerPanel" aria-label="Observer at PSB"><div class="talk"><strong>'+(isPresenter()?'Your presentation':'Basam’s presentation')+'</strong><span>'+h(fmtDay(paper.start)+' · '+clock(paper.start)+' '+tz(paper.start,paper.zone))+'</span><span>'+h(paper.location)+'</span>'+btn('spot','View talk','text',mainPaper)+'</div>'+
- (related?'<div class="observerList"><h3>More from Observer</h3>'+related+'</div>':'')+'</section>';
+ return '<section class="observerPanel" aria-label="Observer at PSB"><div class="observerHead"><div><h3>Observer</h3><small>'+h(date)+'</small></div>'+add+'</div><div class="observerList">'+links+'</div></section>';
 }
 function spotlight(id){
- if(conf.id!==C.psb.id||page()!=='program'||(id!==mainPaper&&!observerStops.has(id)))return;
+ if(page()!=='program'||!isObserver(map.get(id)))return;
  const e=currentEvent(id);
  reset();day=e.start.slice(0,10);more.set(id,true);render();
  const card=$('[data-item="'+id+'"]');
@@ -128,13 +129,13 @@ function eventCard(e,clashes){
  const isTrip=e.kind!=='session',picked=chosen.has(e.id),opened=isOpen(e.id),id=e.id;
  const d=details(e),fileCount=filesFor(id).length,note=noteFor(id);
  const badge=e.type||typeName[e.kind]||'Event';
- const feature=e.legacy&&conf.id===C.psb.id?(id===mainPaper?(isPresenter()?'Your talk':'Basam’s talk'):observerStops.has(id)?(e.type==='Poster'?'Observer':'Observer Consortium'):''):'';
- const info=(e.recommend?'<span class="tag suggest">'+icon('star')+'Recommended</span>':'')+(feature?'<span class="tag gold">'+feature+'</span>':'');
+ const info=(recommended(e)?'<span class="tag suggest">'+icon('star')+'Recommended</span>':'')+(isObserver(e)?'<span class="tag gold">Observer</span>':'');
  const where=e.location?'<span class="where">'+icon('pin')+h(e.location)+'</span>':'';
  const choose=isTrip?btn('edit','Update','secondary',id,'spark'):btn('pick',picked?'Added':'Add',picked?'primary':'secondary',id,picked?'check':'plus','aria-label="'+h((picked?'Remove ':'Add ')+e.title)+'" aria-pressed="'+picked+'"');
  const times=isTrip?'<div class="journey">'+[e.start,e.end].filter(Boolean).map((v,i)=>'<div><small>'+((e.kind==='hotel'?['Check-in','Check-out']:e.kind==='flight'?['Departure','Arrival']:['Start','End'])[i])+' · '+fmtDay(v)+'</small><b>'+clock(v)+' <em>'+h(tz(v,i?(e.endZone||e.zone):e.zone))+'</em></b></div>').join('')+'</div>':'';
  const time=e.start&&'<div class="time"><b>'+clock(e.start)+'</b>'+(e.end?'<span>'+clock(e.end)+(e.end.slice(0,10)!==e.start.slice(0,10)?' · '+fmtDay(e.end):'')+'</span>':'')+'<small>'+h(tz(e.start,e.zone))+'</small></div>';
- const flag=clashes.length?'<div class="overlap">Overlaps '+h(clashes.map(v=>v.title).join(', '))+'</div>':'';
+ const flag=isTrip&&e.excludedFromItinerary?'<div class="overlap">Off itinerary · '+btn('restore','Restore to itinerary','text',id)+'</div>':
+   clashes.length?'<div class="overlap">Overlaps '+h(clashes.map(v=>v.title).join(', '))+'</div>':'';
  return '<article class="entry'+(picked?' added':'')+(isTrip?' booking':'')+'" data-item="'+id+'">'+(isTrip?'':time)+'<div class="body"><div class="tagline"><span class="tag">'+h(badge)+'</span>'+info+where+'</div><h3>'+h(e.title)+'</h3>'+times+
    (!opened&&e.authors?'<div class="preview">'+h(e.authors)+'</div>':'')+flag+
    (d?'<div id="info-'+id+'" class="details" '+(opened?'':'hidden')+'>'+d+'</div>':'')+
@@ -146,7 +147,7 @@ function eventCard(e,clashes){
 function filtered(){
  let a=page()==='program'?items.filter(e=>e.kind==='session'):page()==='schedule'?plans:page()==='notes'?notes:travel;
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
- return a.filter(e=>(!day||e.start.slice(0,10)===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||e.recommend)&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,e.recommend,noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
+ return a.filter(e=>(!day||e.start.slice(0,10)===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||recommended(e))&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,e.recommend,noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
 }
 function listHTML(){
  const view=page(),list=filtered();
@@ -185,7 +186,7 @@ function render(){
  const choices=types.map(t=>op(t,t,type)).join('');
  const insights=s.mode!=='cloud'?'':s.admin?btn('metrics','Attendee insights','text'):settings('planner:welcome:'+active)?'':'<div class="shareIntro">Help improve the planner by choosing whether to share your name and feature counts. Your entries stay out of reports.<div class="row">'+btn('metrics','Review options','text')+btn('dismiss','Dismiss','text')+'</div></div>';
  const filters='<div class="tools"><label class="search">'+icon('search')+'<input id="q" aria-label="Search events and notes" type="search" placeholder="Search sessions, speakers or notes" value="'+h(query)+'"></label><select id="type" aria-label="Filter by type">'+op('','All types',type)+choices+'</select>'+
- (view==='program'&&items.some(x=>x.recommend)?btn('rec','Recommended',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
+ (view==='program'&&items.some(recommended)?btn('rec','Recommended',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
  const talk=observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
  app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><img src="mark.svg" width="37" alt=""><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+btn('add-conference','Conference','secondary','','plus','aria-label="Add conference"')+btn('account','','square','','account','aria-label="Account and settings"')+'</div></div></header>'+
@@ -213,11 +214,84 @@ function visit(p){
 function assertSame(who,cid){
  if(!ready()||who!==active||conf.id!==cid)throw Error('Your account or conference changed. Reopen the item.');
 }
+// This dialog sits above the editor or assistant so cancelling keeps the draft.
+let conflictDialog=null;
+function conflictPrompt(added,existing,parallel){
+ const d=conflictDialog=document.createElement('dialog');
+ d.className='conflictDialog';
+ d.setAttribute('aria-labelledby','conflictTitle');
+ const list=(title,events)=>'<h3>'+title+'</h3><ul>'+events.map(e=>{
+   const from=tz(e.start,e.zone),to=e.end?tz(e.end,e.endZone||e.zone):from;
+   const when=fmtDay(e.start)+' · '+clock(e.start)+(from===to?'':' '+from)+
+     (e.end?' – '+(e.end.slice(0,10)===e.start.slice(0,10)?'':fmtDay(e.end)+' · ')+clock(e.end):'')+' '+to;
+   return '<li><strong>'+h(e.title)+'</strong><span>'+h(when)+'</span></li>';
+ }).join('')+'</ul>';
+ d.innerHTML='<h2 id="conflictTitle">Schedule overlap</h2><div class="conflictEvents">'+
+   list('New selection',added)+
+   (existing.length?list('Already on your itinerary',existing):'')+'</div>'+
+   (parallel?'<p>Some new events overlap each other. Continuing keeps all of them.</p>':'')+
+   (existing.length?'<p>Replace removes only the listed existing events from your itinerary. Notes and files stay saved.'+
+     (existing.some(e=>e.kind!=='session')?' You can restore bookings and activities in Travel.':'')+'</p>':'')+
+   '<form method="dialog"><button class="cpb text" value="cancel" autofocus>Cancel</button>'+
+   (existing.length?'<button class="cpb secondary" value="replace">Replace existing</button>':'')+
+   '<button class="cpb primary" value="add">Add anyway</button></form>';
+ document.body.append(d);
+ return new Promise(resolve=>{
+   d.addEventListener('close',()=>{
+     d.remove();
+     if(conflictDialog===d)conflictDialog=null;
+     resolve(d.returnValue==='replace'?existing:d.returnValue==='add'?[]:null);
+   },{once:true});
+   d.showModal();
+ });
+}
+async function savePlans(rows,incoming,who,cid){
+ const pending=new Set(incoming.map(e=>e.id)), affected=new Set(), displaced=[];
+ for(const existing of plans){
+   if(pending.has(existing.id))continue;
+   const hits=incoming.filter(e=>C.conflict(e,existing));
+   if(hits.length){displaced.push(existing);hits.forEach(e=>affected.add(e))}
+ }
+ let parallel=false;
+ for(let i=0;i<incoming.length;i++)for(let j=0;j<i;j++){
+   if(C.conflict(incoming[i],incoming[j])){
+     affected.add(incoming[i]);affected.add(incoming[j]);parallel=true;
+   }
+ }
+ let replaced=[];
+ if(affected.size){
+   const snapshot=()=>JSON.stringify([plans,incoming.map(e=>map.get(e.id))]);
+   const before=snapshot();
+   replaced=await conflictPrompt(incoming.filter(e=>affected.has(e)),displaced,parallel);
+   if(!replaced)return null;
+   assertSame(who,cid);
+   if(snapshot()!==before)throw Error('Your itinerary changed. Review the schedule and try again.');
+ }
+ const removed=[],retained=[];
+ for(const e of replaced){
+   if(e.kind==='session')removed.push(pickData(e.id).id);
+   else retained.push({...e,excludedFromItinerary:true});
+ }
+ await S.save([...rows,...retained],removed);
+ return replaced;
+}
+async function restoreTrip(e){
+ if(!e.excludedFromItinerary||e.kind==='session')return;
+ const who=active,cid=conf.id,entry={...e};
+ delete entry.excludedFromItinerary;
+ if(!await savePlans([entry],[entry],who,cid))return;
+ assertSame(who,cid);
+ await refresh();
+ if(active===who){track('edit');toast('Restored to your itinerary')}
+}
 async function commit(mode,proposal,who,cid,target=null,byAssistant=false){
  assertSame(who,cid);
  if(mode==='edit'&&(proposal.items.length!==1||proposal.items[0].id!==target.id||JSON.stringify(map.get(target.id))!==JSON.stringify(target)))throw Error('The entry changed. Reopen it to review the latest details.');
  const rows=C.createRecords(mode,proposal,conf,items);
- await S.save(rows);
+ // Adding a conference populates the program, not the attendee's selections.
+ const incoming=rows.filter(e=>e.recordType==='item'&&(e.kind==='session'?chosen.has(e.id):!e.excludedFromItinerary)&&
+   (!target||e.kind!==target.kind||start(e)!==start(target)||end(e)!==end(target)));
+ if(!await savePlans(rows,incoming,who,cid))return false;
  assertSame(who,cid);
  if(mode==='conference')switchConference(rows[0].id);
  await refresh();
@@ -257,8 +331,8 @@ function manual(mode,e=null,prefill={}){
  f.onsubmit=async ev=>{
    ev.preventDefault();const data=Object.fromEntries(new FormData(f));const b=f.querySelector('button');b.disabled=true;
    try{
-     await commit(e?'edit':mode==='activity'&&data.kind!=='activity'?'travel':mode,conference?{conference:data,items:[]}:{items:[{...data,id:e?.id||''}]},who,cid,e);
-     if(f.isConnected)sheet.close();
+     const saved=await commit(e?'edit':mode==='activity'&&data.kind!=='activity'?'travel':mode,conference?{conference:data,items:[]}:{items:[{...data,id:e?.id||''}]},who,cid,e);
+     if(saved!==false&&f.isConnected)sheet.close();
    }catch(err){problem(err)}finally{b.disabled=false}
  };
 }
@@ -336,9 +410,25 @@ async function pick(ids,add,allowUndo=true){
  if(!changes.length){toast(add?'Already on your itinerary':'No session picks to clear');return}
  const rows=changes.map(id=>pickData(id));
  const who=active,cid=conf.id;
- if(add)await S.save(rows);else await S.remove(rows.map(r=>r.id));
+ let replaced=[];
+ if(add){
+   replaced=await savePlans(rows,changes.map(currentEvent),who,cid);
+   if(!replaced)return;
+ }else await S.remove(rows.map(r=>r.id));
  assertSame(who,cid);
- undo=allowUndo?()=>pick(changes,!add,false):null;
+ undo=!allowUndo?null:async()=>{
+   assertSame(who,cid);
+   if(!replaced.length)return pick(changes,!add,false);
+   const restore=replaced.map(e=>{
+     if(e.kind==='session')return pickData(e.id);
+     const entry={...currentEvent(e.id)};
+     delete entry.excludedFromItinerary;
+     return entry;
+   });
+   await S.save(restore,rows.map(r=>r.id));
+   assertSame(who,cid);
+   undo=null;await refresh();toast('Undone');
+ };
  await refresh();
  if(active!==who)return;
  if(allowUndo)track('pick');
@@ -363,16 +453,18 @@ async function act(b){
   case 'travel-add':return assistant('travel');
   case 'activity-add':return assistant('activity');
   case 'edit':return assistant('edit',currentEvent(id));
+  case 'restore':return restoreTrip(currentEvent(id));
   case 'pick':return pick([id],!chosen.has(id));
   case 'group':{
    const e=currentEvent(id);
    return pick(items.filter(x=>x.kind==='session'&&x.session===e.session&&x.start.slice(0,10)===e.start.slice(0,10)).map(x=>x.id),true);
   }
-  case 'pick-recommended':return pick(filtered().filter(e=>e.recommend).map(e=>e.id),true);
+  case 'pick-recommended':return pick(filtered().filter(recommended).map(e=>e.id),true);
   case 'undo':if(undo)return undo();return;
   case 'day':day=id;rec=false;render();return;
   case 'clear':if(!chosen.size||confirm('Remove all session picks from this conference? Travel and notes will stay.'))return pick([...chosen],false);return;
   case 'spot':return spotlight(id);
+  case 'pick-observer':if(page()==='program'&&conf.id===C.psb.id)return pick(items.filter(isObserver).map(e=>e.id),true);return;
   case 'details':more.set(id,!isOpen(id));render();return;
   case 'expand':all=!all;more.clear();settings('planner:expand:'+active,all?'1':'0');render();return;
   case 'rec':{const next=!rec;reset();rec=next;render();return}
@@ -412,6 +504,7 @@ app.addEventListener('change',ev=>{
  if(ev.target.id==='type'){type=ev.target.value;render()}
 });
 window.addEventListener('hashchange',()=>{
+ conflictDialog?.close('cancel');
  if(sheet.open)sheet.close();
  if(page()!=='explore')window.TripExplore?.reset();
  reset();render();track('view');window.scrollTo(0,0);

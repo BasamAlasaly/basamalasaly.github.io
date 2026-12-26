@@ -560,7 +560,8 @@
         !window.confirm('You have unsent changes. Save only the reviewed entries?')) return;
       setBusy(true,true);
       try {
-        await commit({conference:proposed.conference?{...proposed.conference}:null,items:proposed.items.map(row=>({...row}))});
+        const saved=await commit({conference:proposed.conference?{...proposed.conference}:null,items:proposed.items.map(row=>({...row}))});
+        if(saved===false){if(d.open)setBusy(false);return;}
         confirmed=true;saving=false;close(true);
       } catch (error) {
         setBusy(false);
