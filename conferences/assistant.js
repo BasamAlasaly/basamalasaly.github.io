@@ -93,7 +93,7 @@
     const start = instant(r.start,r.zone);
     if (!Number.isFinite(start)) return 'Check the start time. It falls in a clock change.';
     if (r.link && !validLink(r.link)) return 'Use a full http or https link, or clear the link field.';
-    if (r.kind==='activity' && privateBookingLink(r.link)) return 'Use a public venue link or clear this field. Keep reservation links private.';
+    if (r.kind==='activity' && privateBookingLink(r.link)) return 'This optional field accepts public venue links only.';
     if (['session','activity'].includes(r.kind) && !r.end) return '';
     if (!validLocal(r.end)) return 'When does this end? Include the local date and time.';
     if (!formatter(r.endZone)) return 'Which time zone applies at the end? Choose a city or UTC.';
@@ -314,8 +314,6 @@
       '<div class="ta-draft" hidden></div>'+
       '<div class="ta-issue" role="alert" hidden></div>'+
       '<form class="ta-compose">'+
-      (online?'<div class="uploadWarning" id="ta-privacy"><strong>Upload at your own risk</strong>'+
-        'AI requests send your message, files and relevant trip details to OpenAI. Sharing for model training is off. OpenAI may keep safety logs. Remove booking codes, payment details and patient information before sending.</div>':'')+
       '<div class="ta-slot">'+
       (session && online ? '<input type="url" aria-label="Public conference schedule URL" placeholder="https://…  Public schedule link" id="ta-url" autocomplete="off">':'')+
       '<div class="ta-files"></div>'+
@@ -325,6 +323,8 @@
       (online?'.pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,.md,':'')+'.ics,.json" id="ta-files">'+
       '<button type="button" class="ta-upload" data-ta="file"'+(online?' aria-describedby="ta-privacy"':'')+'>'+clip+'Attach files</button>'+
       '<button type="submit" class="ta-send"'+(online?' aria-describedby="ta-privacy"':'')+'>'+arrow+'<span>'+(online?'Send':'Review')+'</span></button></div></div>'+
+      (online?'<div class="uploadWarning" id="ta-privacy"><strong>Upload at your own risk</strong>'+
+        'AI requests send your message, files and relevant trip details to OpenAI. Sharing for model training is off. OpenAI may keep safety logs.</div>':'')+
       '<p class="ta-fine">'+(online?'The planner saves only the details you approve. It does not keep the source files. <a href="info.html#ai-imports" target="_blank" rel="noopener noreferrer">OpenAI data use and retention</a>':
       'iCalendar and JSON import runs on this device. No information is sent to AI.')+'</p></form>'+
       '<datalist id="ta-zones">'+zoneList.map(z=>'<option value="'+esc(z)+'"></option>').join('')+'</datalist></div>'+

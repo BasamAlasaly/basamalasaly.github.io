@@ -149,7 +149,7 @@ footer a{margin-left:auto}
 .uploadWarning{background:#fff6e4;border:1px solid #ecd7ab;border-radius:10px;padding:11px 13px;color:#674418;font-size:.875rem;line-height:1.45;overflow-wrap:anywhere}
 .uploadWarning strong{display:block;font-weight:680;color:#70430b;margin-bottom:3px}
 .assistant .ta-fine a{color:var(--pine);text-underline-offset:3px}
-.assistant .uploadWarning{margin-bottom:12px}
+.assistant .uploadWarning{margin-top:12px}
 .fileRow{gap:10px;border-top:1px solid var(--line);padding:8px 0;font-size:.895rem}
 .fileRow>span{margin-right:auto}
 .fileRow img{width:100%;height:auto;object-fit:contain;max-height:50vh}

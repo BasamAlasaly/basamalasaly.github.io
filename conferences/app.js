@@ -347,9 +347,9 @@ function noteDialog(e){
  const local=S.status().mode==='local',allowed=local||config.uploadsEnabled;
  const privacy=local?'<p class="small" id="note-storage">This browser keeps your original files on this device. Nothing is sent to OpenAI.</p>':
    '<div class="uploadWarning" id="note-storage"><strong>Upload at your own risk</strong>'+
-   'When you save, Firebase keeps your original files at full quality for access across devices. OpenAI does not receive them. Leave out patient information and confidential material.</div>';
+   'When you save, Firebase keeps your original files at full quality for access across devices. OpenAI does not receive them.</div>';
  show('Notes & attachments','<h3>'+h(e.title)+'</h3><form id="journal">'+field('Private notes','text',note?.text,'area')+
-   '<div id="files"></div>'+(allowed?privacy+'<label class="field">Add photos or documents<input id="addFiles" type="file" multiple aria-describedby="note-storage"></label>':'<p class="small">Cloud attachments are waiting for storage setup. You can save text notes now.</p>')+
+   (allowed?privacy:'')+'<div id="files"></div>'+(allowed?'<label class="field">Add photos or documents<input id="addFiles" type="file" multiple aria-describedby="note-storage"></label>':'<p class="small">Cloud attachments are waiting for storage setup. You can save text notes now.</p>')+
    '<div class="bottom"><button type="submit" class="cpb primary">Save notes</button></div></form>');
  const f=$('#journal');
  const drawFiles=()=>{
@@ -401,7 +401,7 @@ function account(){
  show(local?'Device storage':s.admin?'Organizer settings':'Account & privacy',
  (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+'<p>'+h(s.message)+'</p><p class="small">'+(local?
  'This copy saves your planner and full-quality files in this browser only. Clearing site data or changing browser profiles can remove access. Save a copy of important notes and the calendar before traveling. Usage reporting is off.':
- 'Your plan and notes sync to your account. Offline copies remain on this device, including after sign-out. Only use a trusted device. The project owner can administer stored data through Firebase. Avoid sensitive or patient information.')+'</p>'+
+ 'Your plan and notes sync to your account. Offline copies remain on this device, including after sign-out. Only use a trusted device. The project owner can administer stored data through Firebase.')+'</p>'+
  (!local?'<p class="small">'+(s.admin?'Organizer activity is excluded from attendee reports.':'Sharing activity is optional. You can review or remove your report at any time.')+'</p>'+btn('metrics',s.admin?'Attendee insights':'Activity sharing','secondary')+'<a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>':''),
  local?btn('close','Done','primary'):btn('retry','Sync again','text')+btn('logout','Sign out','secondary'));
 }

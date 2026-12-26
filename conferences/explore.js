@@ -281,7 +281,7 @@
         (live()?(s.base?'Search nearby':'Find hotel'):'Open Google Maps ↗')+'</button>':'')+'</div>'+
       (online()?'<p class="small">'+(live()?'Find hotel sends the search text above to Google Maps through the planner. Confirm a hotel to search nearby.':
         'Live listings are unavailable here. Open Google Maps to compare ratings, photos and reviews.')+
-      ' Maps links open in a new tab and share your search with Google. Leave out booking numbers and personal details.</p>':offline)+'</form>'+
+      ' Maps links open in a new tab and share your search with Google.</p>':offline)+'</form>'+
       '<div id="xp-results" tabindex="-1">'+results()+'</div>'+
       (online()?'<section class="xp-shortcuts"><h3>Search directly in Google Maps</h3><div class="row">'+
       searches[s.category].map((term,i)=>action('external',term+' ↗',i)).join('')+'</div></section>':'')+
