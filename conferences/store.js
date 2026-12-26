@@ -179,6 +179,19 @@
     return {scope:owner, id, data, job:owner === LOCAL ? null : {op, nonce:token()}};
   }
 
+  // If an offline edit is revised again, earlier changes to related records
+  // must still travel with the final decision. Merge affected outbox groups.
+  function mergeBatch(owner,map,tx,ids) {
+    if (owner === LOCAL) return;
+    const prior = new Set(ids.map(id => map.get(id)?.job?.batch).filter(Boolean));
+    const batch = prior.values().next().value || token();
+    prior.delete(batch);
+    if (prior.size) for (const entry of map.values()) {
+      if (prior.has(entry.job?.batch)) tx.set({...entry,job:{...entry.job,batch}});
+    }
+    return batch;
+  }
+
   // A replacement updates the itinerary and drops conflicting session picks
   // in one local transaction. Never delete the events, notes or file originals.
   async function save(records, removeIds = []) {
@@ -201,18 +214,7 @@
       // Keep mixed writes together in the durable outbox, even after a reload
       // or when other queued work would push them over a normal batch boundary.
       const replace = removals.size || (copy.length > 1 && copy.some(r => map.get(r.id)?.data));
-      let batch;
-      if (owner !== LOCAL && replace) {
-        // If an offline pick is replaced again, its previous removal must still
-        // travel with the final selection. Merge any affected outbox groups.
-        const ids = [...removals,...copy.map(r => r.id)];
-        const prior = new Set(ids.map(id => map.get(id)?.job?.batch).filter(Boolean));
-        batch = prior.values().next().value || token();
-        prior.delete(batch);
-        if (prior.size) for (const entry of map.values()) {
-          if (prior.has(entry.job?.batch)) tx.set({...entry,job:{...entry.job,batch}});
-        }
-      }
+      const batch = replace ? mergeBatch(owner,map,tx,[...removals,...copy.map(r => r.id)]) : null;
       const put = (id,data) => {
         const entry = row(owner,id,data,data ? 'put' : 'delete');
         const group = batch || map.get(id)?.job?.batch;
@@ -250,11 +252,15 @@
     if (owner === scope) requestSync();
   }
 
+  function fileData(meta,file) {
+    if (!idOK(meta?.id) || !(file instanceof Blob)) throw new Error('Select a valid file to attach.');
+    return clone({...meta, recordType:'file', name:meta.name || file.name || 'Attachment',
+      type:file.type || meta.type || 'application/octet-stream', size:file.size, fileVersion:token()});
+  }
+
   async function attach(meta,file) {
     const owner = requireScope();
-    if (!idOK(meta?.id) || !(file instanceof Blob)) throw new Error('Select a valid file to attach.');
-    const data = clone({...meta, recordType:'file', name:meta.name || file.name || 'Attachment',
-      type:file.type || meta.type || 'application/octet-stream', size:file.size, fileVersion:token()});
+    const data = fileData(meta,file);
     await rowsFor(owner, (map,tx) => {
       if (map.get(data.id)?.data) throw new Error('This attachment ID is already in use.');
       tx.storeFile(data.id, file);
@@ -262,6 +268,70 @@
     });
     if (owner === scope) requestSync();
     return data;
+  }
+
+  // The expense editor validates allocations against the whole conference.
+  // Compare its snapshot in the same transaction as the edits and originals,
+  // so another tab or a new server snapshot cannot silently undo that check.
+  async function saveExpenses(cid,snapshot,writes = [],removeIds = [],uploads = []) {
+    const owner = requireScope();
+    const invalid = () => { throw new Error('Invalid expense or receipt. Check the selected conference.'); };
+    if (!idOK(cid) || ![snapshot,writes,removeIds,uploads].every(Array.isArray)) invalid();
+    const belongs = r => r?.conferenceId === cid && (
+      r.recordType === 'expense' || r.recordType === 'funding' ||
+      (r.recordType === 'file' && r.purpose === 'receipt'));
+    const version = r => r.recordType === 'file' ? r.fileVersion : r.revision;
+    const before = new Map(snapshot.map(r => {
+      if (!belongs(r) || !idOK(r.id)) invalid();
+      return [r.id,version(r)];
+    }));
+    const edits = clone(writes);
+    const deleting = new Set(removeIds);
+    const files = uploads.map(({id,itemId,file}) => ({
+      file, data:fileData({id,itemId,conferenceId:cid,purpose:'receipt'},file)
+    }));
+    const ids = [...removeIds,...edits.map(r => r?.id),...files.map(f => f.data.id)];
+    if (!ids.every(idOK) || new Set(ids).size !== ids.length || before.size !== snapshot.length) invalid();
+    await rowsFor(owner, (map,tx) => {
+      const current = [...map.values()].map(row => row.data).filter(belongs);
+      if (current.length !== before.size || current.some(r => !before.has(r.id) || before.get(r.id) !== version(r))) {
+        throw new Error('Expenses changed. Reopen the form to review the latest amounts and receipts.');
+      }
+      for (const id of deleting) if (!before.has(id)) invalid();
+      for (const r of current) {
+        if (r.recordType === 'file' && deleting.has(r.itemId)) deleting.add(r.id);
+      }
+      const changes = new Map();
+      for (const r of edits) {
+        const old = map.get(r.id)?.data;
+        if (!belongs(r) || (old && (!before.has(r.id) || old.recordType !== r.recordType)) ||
+            !(r.recordType === 'expense' && /^expense-.+/.test(r.id) ||
+              r.recordType === 'funding' && r.id === 'funding-' + cid)) invalid();
+        changes.set(r.id,{...r,revision:token()});
+      }
+      for (const id of deleting) {
+        if (map.get(id).data.recordType === 'file') {
+          tx.dropFile(id);
+          if (owner === LOCAL) tx.drop(id);
+          else tx.set(row(owner,id,null,'removeFile'));
+        } else changes.set(id,null);
+      }
+      const batch = changes.size > 1 ? mergeBatch(owner,map,tx,[...changes.keys()]) : null;
+      for (const [id,data] of changes) {
+        if (!data && owner === LOCAL) { tx.drop(id); continue; }
+        const entry = row(owner,id,data,data ? 'put' : 'delete');
+        const group = batch || map.get(id)?.job?.batch;
+        if (entry.job && group) entry.job.batch = group;
+        tx.set(entry);
+      }
+      for (const {file,data} of files) {
+        const parent = map.get(data.itemId)?.data;
+        if (!/^receipt-.+/.test(data.id) || map.has(data.id) || !belongs(parent) || parent.recordType !== 'expense') invalid();
+        tx.storeFile(data.id,file);
+        tx.set(row(owner,data.id,data,'upload'));
+      }
+    });
+    if (owner === scope) requestSync();
   }
 
   function originalRef(uid,id) {
@@ -828,7 +898,7 @@
   }
 
   window.TripStore = Object.freeze({
-    init, status, login, logout, retry, list, save, remove, attach, blob,
+    init, status, login, logout, retry, list, save, saveExpenses, remove, attach, blob,
     removeFile:id => remove([id]), ask, places, loadPlaces, usage, shareUsage, incrementUsage, sendMetric
   });
 })();

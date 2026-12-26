@@ -4,7 +4,7 @@ const S=window.TripStore,C=window.TripCore,config=window.PLANNER_CONFIG;
 const explore=(config.firebase&&config.placesEnabled&&window.TripNearby)||window.TripExplore;
 const {esc:h,dateLabel,clock,tz,start,end,uid}=C;
 const $=s=>document.querySelector(s), app=$('#app'), sheet=$('#sheet');
-const samples=C.seed(program), labels={program:'Program',schedule:'My itinerary',travel:'Travel',explore:'Explore',notes:'Notes'};
+const samples=C.seed(program), labels={program:'Program',schedule:'My itinerary',travel:'Travel',explore:'Explore',notes:'Notes',expenses:'Expenses'};
 const typeName={session:'Session',flight:'Flight',hotel:'Hotel',activity:'Activity',other:'Other'};
 const paths={
   forward:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7 7-7-7 7-7',
@@ -12,6 +12,7 @@ const paths={
   program:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
   schedule:'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2M8 17h2',
   explore:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-2.5 5.5L8 16l2.5-5.5L16 8Z',
+  expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2ZM9 9h6m-6 4h6',
   notes:'M15 3H4v18h16V10M8 9h3M8 14h3m2-2 1-4 6-6 2 2-6 6z',
   travel:'M21 3q-2-1-4 1l-5 5-8-2-2 2 7 4-4 5-3-.5L1 19l4 1 1 3 2-1-1-3 5-4 4 7 2-2-2-8 5-5q2-2 0-4z',
   plus:'M12 5v14M5 12h14',close:'M6 6l12 12M6 18 18 6',check:'m4 12 5 5L20 6',
@@ -90,7 +91,7 @@ function updateSyncStatus(){
 }
 const wordmark='<span class="wordmark"><img src="mark.svg" width="27" height="30" alt="">Conference Planner</span>';
 const support='<a class="source" href="mailto:contact@basamalasaly.com">Contact support</a>';
-const syncMessage='Your itinerary, notes and attachments sync across devices when you sign in with the same Google account.';
+const syncMessage='Your itinerary, expenses, notes and attachments sync across devices when you sign in with the same Google account.';
 const offlineMessage='While you’re signed in, this browser keeps an offline copy even if you close the tab. Signing out clears that copy. If anything hasn’t synced, we’ll warn you first. Sign back in to restore your synced planner.';
 function signInPage(s){
  const standard=!s.signedIn&&s.message==='Sign in with Google to access your conferences.';
@@ -101,6 +102,7 @@ function signInPage(s){
    '<li>Build your itinerary and spot overlapping sessions.</li>'+
    '<li>Keep flights, hotel stays and activities on the same schedule.</li>'+
    '<li>Save notes, photos and handouts with each session.</li>'+
+   '<li>Track expenses and export a report with original receipts.</li>'+
    '<li>Check your schedule offline. Changes sync when you reconnect.</li></ul>'+
    (s.closing?'<p role="status" class="gateStatus">Clearing your offline copy… Keep this tab open.</p>':
      (standard?'':'<p role="status" class="gateStatus">'+h(s.message)+'</p>')+
@@ -165,7 +167,7 @@ function index(){
  notes=items.filter(x=>noteFor(x.id)||filesFor(x.id).length);
 }
 const noteFor=id=>records.find(r=>r.recordType==='note'&&r.itemId===id);
-const filesFor=id=>records.filter(r=>r.recordType==='file'&&r.itemId===id);
+const filesFor=id=>records.filter(r=>r.recordType==='file'&&r.purpose!=='receipt'&&r.itemId===id);
 function ready(){const s=S.status();return s.mode==='local'||!!s.user}
 async function refresh(){
  const n=++epoch, s=S.status(),identity=s.user?.uid||(s.mode==='local'?'local':'');
@@ -295,14 +297,23 @@ function render(){
  const insights=s.mode!=='cloud'?'':s.admin?btn('metrics','Attendee insights','text'):settings('planner:welcome:'+active)?'':'<div class="shareIntro">Help improve the planner by choosing whether to share your name and feature counts. Your entries stay out of reports.<div class="row">'+btn('metrics','Review options','text')+btn('dismiss','Dismiss','text')+'</div></div>';
  const filters='<div class="tools"><label class="search">'+icon('search')+'<input id="q" aria-label="Search events and notes" type="search" placeholder="Search sessions, speakers or notes" value="'+h(query)+'"></label><select id="type" aria-label="Filter by type">'+op('','All types',type)+choices+'</select>'+
  (view==='program'&&items.some(recommended)?btn('rec','Recommended',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
- const talk=observerPanel();
+ const talk=view==='expenses'?'':observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
  app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><a class="homeLink" href="#home" aria-label="My conferences" title="My conferences">'+icon('back')+'<span>Conferences</span></a><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+themeButton()+btn('add-conference','','square','','plus','aria-label="Add conference" title="Add conference"')+accountButton(s)+'</div></div></header>'+
  '<section class="hero"><div class="frame"><div class="eyebrow">'+h(conf.full||conf.title)+'</div><h1>'+h(view==='program'?'Conference program':view==='travel'?'Travel & activities':view==='explore'?'Explore nearby':tab)+'</h1><div class="facts"><span>'+icon('schedule')+h(dateRange(conf))+'</span><span>'+icon('pin')+h(conf.location)+'</span><span>'+icon('clock')+h(tz(conf.start+'T12:00',conf.zone))+'</span></div></div></section>'+
- '<main class="frame grid '+view+'Grid" id="main"><aside>'+datebar+talk+(s.admin?'':insights)+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
+ '<main class="frame grid '+view+'Grid" id="main">'+(view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+(s.admin?'':insights)+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
  (view==='program'?btn('manual-session','Add event','text','','plus'):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
- '<div id="listing">'+listHTML()+'</div>')+'</section></main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+(s.admin?insights:'')+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
+ '<div id="listing">'+listHTML()+'</div>')+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+(s.admin?insights:'')+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
  (conf.id===C.psb.id?'<a class="source" href="https://psb.stanford.edu/conference-materials/" target="_blank" rel="noreferrer">Official PSB materials</a>':'')+policies+'</footer>';
+ if(view==='expenses'){
+   const who=active,cid=conf.id;
+   window.TripExpenses.mount($('#expenseLedger'),{
+     conf,records,sheet,show,btn,field,op,toast,download,refresh,
+     check:()=>assertSame(who,cid),
+     canAttach:s.mode==='local'||config.uploadsEnabled,
+     scan:s.ai&&config.assistantEnabled?files=>S.ask({mode:'receipt',files}):null
+   });
+ }
  if(view==='explore'){
    const who=active,cid=conf.id;
    explore?.mount($('#explore'),{conference:conf,hotels:travel.filter(x=>x.kind==='hotel'),accountId:who,
