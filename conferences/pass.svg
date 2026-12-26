@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 540" role="img" aria-labelledby="title">
+  <title id="title">A woven lanyard and attendee badge resting on a folded conference program</title>
+  <defs>
+    <linearGradient id="leaf">
+      <stop stop-color="#f4f0e8"/>
+      <stop offset=".88" stop-color="#faf7f1"/>
+      <stop offset="1" stop-color="#d8d2c5"/>
+    </linearGradient>
+    <linearGradient id="cover">
+      <stop stop-color="#263764"/>
+      <stop offset=".055" stop-color="#33487e"/>
+      <stop offset="1" stop-color="#394f88"/>
+    </linearGradient>
+    <linearGradient id="stock" x1=".2" y1="0" x2=".65" y2="1">
+      <stop stop-color="#fffefa"/>
+      <stop offset="1" stop-color="#f8f7f2"/>
+    </linearGradient>
+    <linearGradient id="nickel">
+      <stop stop-color="#626973"/>
+      <stop offset=".18" stop-color="#e2e2dd"/>
+      <stop offset=".32" stop-color="#fffdf6"/>
+      <stop offset=".57" stop-color="#93989d"/>
+      <stop offset=".85" stop-color="#dadcdb"/>
+      <stop offset="1" stop-color="#747c84"/>
+    </linearGradient>
+    <linearGradient id="strap" x1=".1" y1=".1" x2=".9" y2=".85">
+      <stop stop-color="#354c86"/>
+      <stop offset=".52" stop-color="#425d99"/>
+      <stop offset="1" stop-color="#2b3d71"/>
+    </linearGradient>
+    <pattern id="twill" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(19)">
+      <path d="M0 .6H4" stroke="#fff" stroke-opacity=".24" stroke-width=".75"/>
+      <path d="M0 2.4H4" stroke="#121b3b" stroke-opacity=".25" stroke-width=".75"/>
+    </pattern>
+    <pattern id="screen" width="6.8" height="10" patternUnits="userSpaceOnUse">
+      <path fill="#20293b" d="M0 0H3.8V10H0Z"/>
+    </pattern>
+    <filter id="cast" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <filter id="edge" x="-25%" y="-25%" width="150%" height="160%">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <path id="spread" d="M0 0l146 5L292 0v344l-146 4L0 344Z"/>
+    <path id="ribbon" d="M78-18C89 33 118 87 152 131Q158 139 166 135L185 124Q163 80 145 54T115-18Z"/>
+    <clipPath id="panel"><path d="M146 5 292 0V344L146 348Z"/></clipPath>
+  </defs>
+
+  <!-- Folded program, with its inside leaf and the printed cover. -->
+  <g transform="translate(155 95) rotate(11)">
+    <use href="#spread" fill="#292c3b" opacity=".16" filter="url(#cast)" transform="translate(4 12)"/>
+    <use href="#spread" fill="#222840" opacity=".2" filter="url(#edge)" transform="translate(1 4)"/>
+    <use href="#spread" fill="#bfb9ad" transform="translate(1 3)"/>
+    <use href="#spread" fill="#fffefa" transform="translate(1 1.5)"/>
+    <path fill="url(#leaf)" stroke="#cdc8c0" stroke-width=".75" d="M0 0 146 5V348L0 344Z"/>
+    <g transform="translate(18 28) skewY(2)" fill="none" stroke="#273550">
+      <path d="M0 0H106M0 57H106M0 114H106M0 171H106M0 228H106M0 285H106"/>
+      <path opacity=".68" stroke-width="3" d="M0 14H26M39 14H101M0 71H26M39 71H93M0 128H26M39 128H98M0 185H26M39 185H86M0 242H26M39 242H106"/>
+      <path opacity=".45" stroke-width="1.5" d="M39 26H106M39 33H91M39 83H98M39 90H85M39 140H106M39 147H81M39 197H100M39 204H87M39 254H103M39 261H77"/>
+    </g>
+    <g clip-path="url(#panel)">
+      <path fill="url(#cover)" d="M146 0H292V348H146Z"/>
+      <g transform="translate(164 32) skewY(-1.8)">
+        <path stroke="#f3eee0" stroke-width="1.2" d="M0 0H110M0 57H110"/>
+        <text y="37" fill="#fffaf1" font-family="Georgia, 'Times New Roman', serif" font-size="27" letter-spacing="-.9">Program</text>
+      </g>
+      <g fill="none" stroke="#d4dded" stroke-width="1.5" opacity=".85" transform="translate(182 262)">
+        <circle r="139"/><circle r="129"/><circle r="119"/><circle r="109"/>
+        <circle r="99"/><circle r="89"/><circle r="79"/><circle r="69"/>
+        <circle r="59"/><circle r="49"/><circle r="39"/><circle r="29"/>
+      </g>
+      <path fill="#20293b" opacity=".35" d="M147 5h2v343h-2Z"/>
+    </g>
+  </g>
+
+  <!-- Two ends of the woven strap, folded around the swivel. -->
+  <path d="M97-12Q121 73 172 128Q217 64 238-12" fill="none" stroke="#20293b" stroke-width="29" opacity=".16" filter="url(#cast)" transform="translate(6 10)"/>
+  <path fill="#293d71" d="M152 127Q207 61 220-18H256Q243 71 180 135Z"/>
+  <path fill="url(#twill)" opacity=".65" d="M152 127Q207 61 220-18H256Q243 71 180 135Z"/>
+  <path fill="none" stroke="#9fb0d3" stroke-width="1" stroke-dasharray="3 2" opacity=".75" d="M181 129Q239 61 251-12M171 110Q211 58 222-10"/>
+  <path stroke="#131b32" stroke-width="3" opacity=".4" d="M189 123 178 95"/>
+  <use href="#ribbon" fill="url(#strap)"/>
+  <use href="#ribbon" fill="url(#twill)"/>
+  <path d="M85-8Q99 52 157 128M115-8Q120 27 142 56T180 123" fill="none" stroke="#bcc5dc" stroke-width="1" stroke-dasharray="3 2" opacity=".8"/>
+  <path fill="none" stroke="#1e2c56" stroke-width="2" d="m141 110 29-14m-25 20 29-14"/>
+
+  <g transform="translate(178 184) rotate(-10)">
+    <!-- Badge stock and overprinted discs. -->
+    <rect x="-103" y="12" width="212" height="264" rx="9" fill="#192339" opacity=".22" filter="url(#cast)"/>
+    <rect x="-105" y="4" width="212" height="264" rx="9" fill="#151d33" opacity=".26" filter="url(#edge)"/>
+    <rect x="-106" y="2.5" width="212" height="264" rx="9" fill="#c4bdaf"/>
+    <rect x="-106" width="212" height="264" rx="9" stroke="#d5d2cd" stroke-width=".9" fill="url(#stock)"/>
+    <rect x="-22" y="15" width="44" height="8" rx="4" fill="#636571"/>
+    <rect x="-21.5" y="16.5" width="43" height="6.5" rx="3.25" fill="#c0bbaa"/>
+    <circle cx="-24" cy="111" r="61" fill="#ca5133"/>
+    <circle cx="24" cy="111" r="61" fill="url(#screen)"/>
+    <path d="M-84 194H84" stroke="#20293b" stroke-width="1.2"/>
+    <!-- Hand-set geometric capitals keep the type stable across devices. -->
+    <g transform="translate(-82 211)" stroke="#20293b" stroke-width="3.4" fill="none" stroke-linejoin="miter">
+      <path d="M0 21 7.5 1H10L17.5 21M3 14H15M18 1H34M26 1V21M38 1H54M46 1V21"/>
+      <path d="M73 1H60V20H73M60 10H71M80 21V1H81L94 20H95V0"/>
+      <path d="M103 1H109Q119 1 119 10.5T109 20H103ZM140 1H127V20H140M127 10H138M161 1H148V20H161M148 10H159"/>
+    </g>
+
+    <!-- Brushed-metal swivel and snap hook. -->
+    <path d="M-15-56H22Q27-56 25-50L5-38Q0-35-4-38L-18-49Q-22-54-15-56Z" fill="none" stroke="#626976" stroke-width="5"/>
+    <path d="M-15-57H22Q27-57 25-51L5-39Q0-36-4-39L-18-50Q-22-55-15-57Z" fill="none" stroke="url(#nickel)" stroke-width="3.4"/>
+    <rect x="-6" y="-39" width="12" height="15" rx="2.5" fill="url(#nickel)" stroke="#555e69" stroke-width=".75"/>
+    <path d="M-12-9Q-17 25 5 21Q11 19 10-6Z" fill="#1a2333" opacity=".24" filter="url(#edge)" transform="translate(3 3)"/>
+    <path d="M-5-26Q-14-14-10 1L-6 13Q-4 20 3 19Q10 18 10 9V-11L5-26Z" fill="url(#nickel)" stroke="#616973" stroke-width="1.2"/>
+    <path d="M-2-15Q-9-10-4 6L-2 12Q3 17 5 10V-8Q5-16-2-15Z" fill="#f3eee5" stroke="#8b9199" stroke-width="1"/>
+    <path d="M-9-14-15-4M7.5-5V11" stroke="#fffdfa" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M-11-15-17-5" stroke="#747a81" stroke-width="3.4" stroke-linecap="round"/>
+    <circle cy="-21" r="2.2" fill="#686f78"/>
+    <circle cy="-21.6" r="1.4" fill="#dcdeda"/>
+  </g>
+</svg>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 236" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#cfdee5"/>
+      <stop offset="1" stop-color="#f5eee0"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#adcdd1"/>
+      <stop offset="1" stop-color="#6998aa"/>
+    </linearGradient>
+    <path id="fir" d="M-1 0v-8l-13 3 5-6-7 1 9-12-6 3 9-15-6 4 7-14-4 2 5-12-3 2 5-20 5 20-3-2 5 11-4-2 7 15-5-3 7 13-5-2 8 13-7-2 5 6-12-3v8Z"/>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0h980v179H0z"/>
+  <circle fill="#d97352" cx="600" cy="81" r="34"/>
+  <path fill="#f8f4eb" opacity=".76" d="M0 77h266l33-5 50 2 61-3 35 4 26 1 32 4H0zM315 40l104-2 51-6 36 4 37 1 32 3zM471 88l82-5 17 2 28 1 9 2zM615 59l20-2 13-4 24-1 33 4 23 3zM813 38l50-3 31-6 51 2 35-3v9z"/>
+  <path fill="#faf5e7" d="m539 94 64-1 23 1-11 1h-67zM646 66l41-1 23 2zM487 47l60-1-5 1z"/>
+
+  <!-- The distant cirque -->
+  <path fill="#acbfcc" d="M0 115h147l33-7 36 8 58-10 27 10 29-1 21-9 15-1 24-14 24 11 13-3 32 11 25-2 26 11 21-6 15 4 12-1 27 10 19-4 25-17 10 2 32-25 22 13 20-11 33 24 86-53 38 19 32-15 13 8 20-2 41 20 24-6v100H0Z"/>
+  <path fill="#edf0e9" d="m351 106 39-15 24 11-18-4-9 4-3-3zM597 127l32-22 10 2 32-25 22 13-21-7-11 14 2-6-19 17-12-3z"/>
+  <path fill="#8da9ba" d="M0 137l84-9 109 13 130-25 51-2 9-6 33 2 40-16 10 3 26-8 14 8 16 4 25 18 29 6 16 10 14-2 15 4 9-3 66-53 17-6 30 27 52-36 26 12 40 1 54 31 65-20v89H0z"/>
+  <path fill="#dce7e8" d="m415 110 41-16 10 3 26-8 14 8 16 4 21 17-27-12-16-4-8-6-1 6-13-1 5-4-22 6-8-2zm216 24 65-53 17-6-13 12-7 1-20 19 5-9z"/>
+
+  <!-- West face, glacier and shaded ridge -->
+  <path fill="#57748e" d="m540 174 58-22 24-3 18-11 13-3 29-23 11-3 18-17 11-5 10-16 10-4 16-25 13-8 6-9 8 4 17 30 12 10 9 16 17 8 8 9 15-12 13-20 8-3 10 8 15 18 16 8 13-9 42 24v66H540z"/>
+  <path fill="#395574" d="m777 25 8 4 17 30 12 10 9 16 17 8 8 9 15-12 13-20 8-3 10 8 15 18 16 8 13-9 42 24v58H708l33-24 14-20 6-23 17-24-9-1 7-14-6-10 9-8z"/>
+  <path fill="#b8d0d8" d="m621 149 19-11 13-3 29-23 11-3 18-17 11-5 10-16 10-4 16-25 13-8 6-9 8 4 17 30 12 10 9 16 17 8 8 9-11-5-9 1-19-15-13-6-8-10-3 10-6-18-9 13-8 1-6 12-19 23 2-10-17 15 4-11-22 19-20 16 9-11-24 12-14 2z"/>
+  <path fill="#faf6e9" d="m654 135 28-23 11-3 18-17 11-5 10-16 10-4 16-25 13-8 6-9-6 18-14 22 2-9-14 19-13 7-8 12-15 5-13 17 1-5-12 9 2-6zM780 31l5-2 17 30 12 10-21-13-7-12-1 6zm-71 83 21-21 7-2 8-9-8 15-12 5zM842 110l21-20 13-20 8-3-12 19-1 7-9 1z"/>
+  <path fill="#809caf" d="m786 84 5-7 9 7 10 18-15-15-9 5-17 16zm-95 68 31-27 8-2 31-41-8 21-25 29 4-8zm40 2 19-24 13-18-7 18zm110-34 23-20 18-26-7 24-9 6-3 10-32 16zm43-53 10 8 15 18 16 8-18-3-9-5z"/>
+  <path fill="#304964" d="m652 175 26-5 18-11 19-3 42-17 17-15 13-5 18-14 7 5 15-4 28 15 26-10 39-7 39 17 21 1v58H652z"/>
+
+  <!-- Tarn -->
+  <path fill="url(#lake)" d="M0 174h980v62H0z"/>
+  <path fill="#7499ad" d="M0 174h577l-30 9-73 3 25 2-74 12-86 6 16 4-94 11L0 227zM616 174h364v62H853l-65-14 19-3-62-6-35-13 23-3-60-2-34-9 33-2z"/>
+  <path fill="#64899f" d="m678 177 196 2 38 42-75-9-59-13 11-3-50-1-16-8-31-3 27-2z"/>
+  <path fill="#efdfbd" d="m544 176 110-1-21 3h-77zm20 6 71-1-13 2-44 1zm16 4 35-1 8 2-53 1zm-27 6 42-1 15-1-4 2 36 1-60 1zm23 6 42-1-4 2h-37zm11 6 48-1-26 2zm-19 7 30-1 4 1-12 1z"/>
+  <path fill="#e0edeb" d="m328 192 173-2 17 1zm192 10 60-1-20 2zm90 16 96-2-32 2zm-118 6 65-2-26 2zm136-44h125l-43 1zm3 9 82 1h-87zm27 11 109-1-21 2zm21 10 79-3-28 2zm-227 1 66-1-14 1z"/>
+  <path fill="#4d7488" d="M0 130h211l37 8 64-9 81-14 36 17 25 4 26 10 35 4 20 10 48 12 66-1 44-13 56-6 34 15 65 6v2H0Z"/>
+  <path fill="#2e5064" d="M0 140h137l86 15 66-8 39-20 15 8 27-7 38 15 30 5 25 12 28 3 20 7 28 4 16 4H0z"/>
+
+  <!-- Tree line and foreground promontory -->
+  <g fill="#253f54">
+    <path d="m682 179 43-5 34-9 22-6 24-9 17-1 10-6 20-4 42-18 37-8 49-24v96h-93l-57-3z"/>
+    <use href="#fir" transform="translate(754 170) scale(.23)"/>
+    <use href="#fir" transform="translate(768 169) scale(.4)"/>
+    <use href="#fir" transform="translate(775 162) scale(.27)"/>
+    <use href="#fir" transform="translate(795 160) scale(.26)"/>
+    <use href="#fir" transform="translate(804 161) scale(.48)"/>
+    <use href="#fir" transform="translate(815 157) scale(.3)"/>
+    <use href="#fir" transform="translate(846 149) scale(.48)"/>
+    <use href="#fir" transform="translate(860 151) scale(.75)"/>
+    <use href="#fir" transform="translate(876 142) scale(.44)"/>
+    <use href="#fir" transform="translate(914 129) scale(.69)"/>
+  </g>
+  <path fill="#3d6174" d="m721 179 72 1 32 5 155-1v50l-154-27 40-3-93-5 15-4-32-4 89-2z"/>
+  <g fill="#182f42">
+    <path d="m708 236 51-11 17-1 22-4 43-18 19-2 7-4 17-5 54-30 42-5v80z"/>
+    <use href="#fir" transform="translate(815 222) scale(.75)"/>
+    <use href="#fir" transform="translate(837 214) scale(.51)"/>
+    <use href="#fir" transform="translate(885 202) scale(1.13)"/>
+    <use href="#fir" transform="translate(907 199) scale(.77)"/>
+    <use href="#fir" transform="translate(938 199) scale(1.91)"/>
+    <use href="#fir" transform="translate(968 187) scale(1.44)"/>
+  </g>
+</svg>

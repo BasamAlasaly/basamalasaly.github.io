@@ -4,11 +4,11 @@
 // the signed-in user's store. A subdirectory install owns only its own caches.
 const scope = self.registration.scope;
 const prefix = 'conference-planner:' + scope + ':';
-const cacheName = prefix + 'v8';
+const cacheName = prefix + 'v9';
 const shell = new Set([
   'index.html', 'info.html', 'app.css', 'assistant.css', 'explore.css', 'explore.js', 'config.js', 'psb.js', 'store.js',
   'core.js', 'assistant.js', 'metrics.js', 'app.js', 'app.webmanifest',
-  'coast.svg', 'mark.svg'
+  'coast.svg', 'alpine.svg', 'pass.svg', 'mark.svg'
 ].map(path => new URL(path, scope).href));
 
 // Keep these exact module URLs in sync with store.js. In particular, no
