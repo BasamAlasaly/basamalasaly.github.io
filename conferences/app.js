@@ -5,8 +5,12 @@ const explore=(config.firebase&&config.placesEnabled&&window.TripNearby)||window
 const {esc:h,dateLabel,clock,tz,start,end,uid}=C;
 const $=s=>document.querySelector(s), app=$('#app'), sheet=$('#sheet');
 const bundled=program.conference, samples=program.seed(), labels={program:'Program',schedule:'My itinerary',travel:'Travel',explore:'Explore',notes:'Notes',expenses:'Expenses'};
+if(config.firebase&&window.TripCommunity)labels.people='People';
+let peopleSession='',peopleRender='';
+const roomIds=new Map();
 const typeName={session:'Session',flight:'Flight',hotel:'Hotel',activity:'Activity',other:'Other'};
 const paths={
+  people:'M14 21v-2a6 6 0 0 0-12 0v2M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 3a4 4 0 0 1 0 8M17 13q5 1 5 6v2',
   forward:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7 7-7-7 7-7',
   theme:'M12 3a9 9 0 1 0 0 18c3 0 3-2 2-3.5s0-3 2-3h1.5C24 14.5 21 3 12 3ZM7 12h.1M10 8h.1M15 8h.1M18 11h.1',
   program:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
@@ -140,12 +144,35 @@ function conferenceHome(s){
  }).join('');
  return '<div class="front"><header class="mast"><div>'+wordmark+'<div class="end">'+accountButton(s)+'</div></div></header>'+
    '<main id="main" class="library"><h1>My conferences</h1><ul class="conferenceList">'+list+'</ul>'+
-   btn('add-conference','Add conference','primary','','plus')+'</main>'+
-   '<footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+(s.admin?btn('metrics','Attendee insights','text'):'')+support+policies+'</footer></div>';
+   btn('add-conference','Add conference','primary','','plus')+
+   (s.mode==='cloud'?'<section id="ownerInsights" hidden></section>':'')+'</main>'+
+   '<footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+support+policies+'</footer></div>';
 }
 
 const policies=config.firebase?'<div class="row"><a class="source" href="info.html#terms" target="_blank" rel="noreferrer">Terms of use</a><a class="source" href="info.html#privacy" target="_blank" rel="noreferrer">Privacy policy</a></div>':'';
-const track=key=>window.TripMetrics?.track(key);
+const track=key=>window.TripInsights?.track(key);
+function syncInsights(s,view){
+ if(!config.firebase)return;
+ window.TripInsights?.sync({
+   uid:s.user?.uid||'',online:!!(s.user&&s.online&&s.signedIn&&!s.closing),
+   conferenceId:conf.id,view,communityId:roomIds.get(conf.id),
+   bundled:conf.id===bundled.id,bundledConference:{id:bundled.id,title:bundled.title},autoTrack:true
+ });
+}
+async function askPlanner(data){
+ const who=active;
+ try{
+   const answer=await S.ask(data);
+   if(active===who)track(data.mode==='receipt'?'scan':'ai');
+   return answer;
+ }catch(error){
+   if(active===who){track('aiError');if(data.mode!=='receipt')track('importError')}
+   throw error;
+ }
+}
+function clearPeople(){
+ window.TripCommunity?.reset();peopleSession='';peopleRender='';
+}
 const toast=(s,withUndo=false)=>{
  const t=$('#snack'); t.hidden=false;t.innerHTML=h(s)+(withUndo?' '+btn('undo','Undo','text'):'');clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,withUndo?7000:3900)
 };
@@ -157,6 +184,7 @@ function show(title,content,actions='',className=''){
 sheet.addEventListener('close',()=>{if(sheet.open)return;modalURLs.forEach(x=>URL.revokeObjectURL(x));modalURLs=[];sheet.innerHTML=''});
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function switchConference(id){
+ clearPeople();
  decisionDialog?.close('cancel');
  explore?.reset();
  observerExpanded=false;settings(selKey,id);conf=confs.find(c=>c.id===id)||bundled;
@@ -181,6 +209,7 @@ async function refresh(){
  const n=++epoch, s=S.status(),identity=s.user?.uid||(s.mode==='local'?'local':'');
  if(active!==identity||(!s.signedIn&&s.mode==='cloud'))decisionDialog?.close('cancel');
  if(active!==identity){
+   clearPeople();roomIds.clear();window.TripInsights?.reset();
    explore?.reset();
    if(sheet.open)sheet.close();document.querySelector('dialog.assistant')?.close();
    clearTimeout(timer);$('#snack').hidden=true;$('#snack').innerHTML='';
@@ -189,7 +218,6 @@ async function refresh(){
    themeChoice=Object.hasOwn(themeOptions,preference)?preference:'auto';observerExpanded=false;
    all=settings('planner:expand:'+identity)==='1';more.clear();day='';query='';type='';rec=false;undo=null;
  }
- window.TripMetrics?.sync();
  if(!ready()){map.clear();items=[];travel=[];notes=[];plans=[];chosen.clear();confs=[];conf=bundled;$('#snack').hidden=true;render();return}
  const rows=await S.list();if(n!==epoch)return;
  records=rows;index();render();
@@ -254,6 +282,7 @@ function eventCard(e,clashes){
    (page()==='notes'&&note?'<p class="excerpt">'+h(note.text)+'</p>':'')+
    '<div class="entryActions">'+(d?btn('details',opened?'Fewer details':'More details','text',id,opened?'up':'down','aria-controls="info-'+id+'" aria-expanded="'+opened+'"'):'')+
    btn('note',(note||fileCount?'Notes':'Add note')+(fileCount?' · '+fileCount+' file'+(fileCount>1?'s':''):''),'text',id,'notes')+
+   (!isTrip&&labels.people&&e.start.slice(0,10)>=conf.start&&e.start.slice(0,10)<=conf.end?btn('community-notes','Shared notes','text',id,'people'):'')+
    (!e.legacy?btn('manual-edit','Edit','text',id)+btn('remove','Remove','text danger',id):'')+'</div></div><div class="choose">'+choose+'</div></article>';
 }
 function filtered(){
@@ -284,10 +313,22 @@ function listHTML(){
 }
 function render(){
  const s=S.status(),view=page(),tab=labels[view];
+ syncInsights(s,view);
+ if(view!=='people'||!ready())clearPeople();
  app.setAttribute('aria-busy','false');
  app.setAttribute('data-theme',resolvedTheme());
  if(!ready()){app.innerHTML=signInPage(s);return}
- if(view==='home'){app.innerHTML=conferenceHome(s);return}
+ if(view==='home'){
+   app.innerHTML=conferenceHome(s);
+   if(s.mode==='cloud')window.TripInsights?.renderHome($('#ownerInsights'));
+   return;
+ }
+ // Keep unsaved sharing choices in place when a status-only sync completes.
+ if(view==='people'){
+   const state=JSON.stringify([active,conf.id,s.online,s.signedIn,records.filter(r=>r.conferenceId===conf.id)]);
+   if(!peopleSession&&state===peopleRender&&$('#community')){updateSyncStatus();return}
+   peopleRender=state;
+ }
  const previous=document.activeElement,focused=previous?.dataset?.do,focusId=previous?.dataset?.id;
  const select=confs.map(c=>op(c.id,c.title,conf.id)).join('');
  const dates=Array.from(new Set((view==='program'?items.filter(e=>e.kind==='session'):view==='travel'?travel:view==='notes'?notes:plans).map(e=>e.start.slice(0,10)))).sort();
@@ -296,24 +337,41 @@ function render(){
  const tabs=Object.entries(labels).map(([v,n])=>'<a href="#'+v+'" '+(v===view?'aria-current="page"':'')+'>'+icon(v)+n+(v==='schedule'?'<small>'+num+'</small>':'')+'</a>').join('');
  const types=[...new Set(items.filter(e=>view!=='program'||e.kind==='session').map(e=>e.type||typeName[e.kind]))].sort();
  const choices=types.map(t=>op(t,t,type)).join('');
- const insights=s.mode!=='cloud'?'':s.admin?btn('metrics','Attendee insights','text'):settings('planner:welcome:'+active)?'':'<div class="shareIntro">Help improve the planner by choosing whether to share your name and feature counts. Your entries stay out of reports.<div class="row">'+btn('metrics','Review options','text')+btn('dismiss','Dismiss','text')+'</div></div>';
  const filters='<div class="tools"><label class="search">'+icon('search')+'<input id="q" aria-label="Search events and notes" type="search" placeholder="Search sessions, speakers or notes" value="'+h(query)+'"></label><select id="type" aria-label="Filter by type">'+op('','All types',type)+choices+'</select>'+
  (view==='program'&&items.some(recommended)?btn('rec','Recommended',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
  const talk=view==='expenses'?'':observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
  app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><a class="homeLink" href="#home" aria-label="My conferences" title="My conferences">'+icon('back')+'<span>Conferences</span></a><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+themeButton()+btn('add-conference','','square','','plus','aria-label="Add conference" title="Add conference"')+accountButton(s)+'</div></div></header>'+
  '<section class="hero"><div class="frame"><div class="eyebrow">'+h(conf.full||conf.title)+'</div><h1>'+h(view==='program'?'Conference program':view==='travel'?'Travel & activities':view==='explore'?'Explore nearby':tab)+'</h1><div class="facts"><span>'+icon('schedule')+h(dateRange(conf))+'</span><span>'+icon('pin')+h(conf.location)+'</span><span>'+icon('clock')+h(tz(conf.start+'T12:00',conf.zone))+'</span></div></div></section>'+
- '<main class="frame grid '+view+'Grid" id="main">'+(view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+(s.admin?'':insights)+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
+ '<main class="frame grid '+view+'Grid" id="main">'+(view==='people'?'<div id="community"></div>':view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
  (view==='program'?btn('manual-session','Add event','text','','plus'):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
- '<div id="listing">'+listHTML()+'</div>')+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+(s.admin?insights:'')+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
+ '<div id="listing">'+listHTML()+'</div>')+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
  (conf===bundled&&program.materials?'<a class="source" href="'+h(program.materials.url)+'" target="_blank" rel="noreferrer">'+h(program.materials.label)+'</a>':'')+policies+'</footer>';
+ if(view==='people'){
+   const who=active,cid=conf.id,sessionId=peopleSession;
+   peopleSession='';
+   window.TripCommunity.mount($('#community'),{
+     conf,items,plans,notes,records,uid:s.user?.uid,online:!!(s.online&&s.signedIn&&!s.closing),
+     isOwner:!!window.TripInsights?.isOwner(),subview:sessionId?'notes':'',sessionId,toast,track,refresh,
+     setCommunityId(id){
+       if(active!==who||conf.id!==cid)return;
+       if(id)roomIds.set(cid,id);else roomIds.delete(cid);
+       syncInsights(S.status(),page());
+     },
+     addPlan(data){
+       assertSame(who,cid);
+       if(data.kind==='session'&&data.id&&map.get(data.id)?.kind==='session')return pick([data.id],true);
+       if(data.kind==='activity'||data.kind==='session')return manual(data.kind,null,data);
+     }
+   });
+ }
  if(view==='expenses'){
    const who=active,cid=conf.id;
    window.TripExpenses.mount($('#expenseLedger'),{
-     conf,records,sheet,show,btn,field,op,toast,download,refresh,
+     conf,records,sheet,show,btn,field,op,toast,download,refresh,track,
      check:()=>assertSame(who,cid),
      canAttach:s.mode==='local'||config.uploadsEnabled,
-     scan:s.ai&&config.assistantEnabled?files=>S.ask({mode:'receipt',files}):null
+     scan:s.ai&&config.assistantEnabled?files=>askPlanner({mode:'receipt',files}):null
    });
  }
  if(view==='explore'){
@@ -444,8 +502,8 @@ function manual(mode,e=null,prefill={}){
    pair(field('First day','start','','date',true),field('Last day','end','','date',true))+field('Conference time zone','zone',z,'text',true):
    (session?'<input name="kind" type="hidden" value="session">':'<label class="field">Travel type<select name="kind">'+['flight','hotel','activity','other'].map(k=>op(k,typeName[k],kind)).join('')+'</select></label>')+
    field(session?'Event title':activity?'Activity or reservation':'Booking title','title',e?.title??prefill.title,'text',true)+field(session?'Room or venue':activity?'Venue or address':'Location or route','location',e?.location??prefill.location,'text',activity)+
-   pair(field('Start · local time','start',e?.start||(session?begin+'T09:00':''),'datetime-local',true),field('End · local time','end',e?.end,'datetime-local',!session&&!activity))+
-   pair(field('Start time zone','zone',e?.zone||(kind==='flight'?'':conf.zone),'text',true),field('End time zone','endZone',e?.endZone||'','text',kind==='flight'))+
+   pair(field('Start · local time','start',e?.start||prefill.start||(session?begin+'T09:00':''),'datetime-local',true),field('End · local time','end',e?.end||prefill.end,'datetime-local',!session&&!activity))+
+   pair(field('Start time zone','zone',e?.zone||prefill.zone||(kind==='flight'?'':conf.zone),'text',true),field('End time zone','endZone',e?.endZone||prefill.endZone||'','text',kind==='flight'))+
    (activity?'<p class="small">Use local time. Add an end time for full overlap checks. The end zone defaults to the start zone.</p>':'<p class="small">Use city zones such as America/New_York. For hotel stays, use the check-in and checkout times. A blank end zone uses the start zone.</p>')+
    (session?field('Session or track','session',e?.session)+field('Authors, presenters and affiliations','authors',e?.authors,'area')+field('Abstract or description','description',e?.description,'area'):'')+
    field('Additional details','detail',e?.detail??prefill.detail,'area')+field('Source link','link',e?.link??prefill.link,'url');
@@ -480,7 +538,7 @@ function manual(mode,e=null,prefill={}){
 function assistant(mode,e=null){
  const who=active,cid=conf.id;
  window.TripAssistant.open({mode,conference:mode==='conference'?null:conf,items:e?[e]:[],
-   ask:S.status().ai&&config.assistantEnabled?data=>S.ask(data):null,
+   ask:S.status().ai&&config.assistantEnabled?data=>askPlanner(data):null,
    commit:p=>commit(mode,p,who,cid,e,true),manual:()=>manual(mode,e)});
 }
 function noteDialog(e){
@@ -543,8 +601,9 @@ function account(){
  (local?'':'<h3>'+h(s.user.displayName||s.user.email)+'</h3>')+btn('themes','Conference theme','text','','theme')+'<p id="syncAccount">'+h(s.message)+'</p><p class="small">'+(local?
  'This copy saves your planner and full-quality files in this browser only. Clearing site data or changing browser profiles can remove access. Save a copy of important notes and the calendar before traveling. Usage reporting is off.':
  syncMessage+'</p><p class="small">'+offlineMessage+' The project owner can administer stored data through Firebase.')+'</p>'+
- (!local?'<p class="small">'+(s.admin?'Organizer activity is excluded from attendee reports.':'Sharing activity is optional. You can review or remove your report at any time.')+'</p>'+btn('metrics',s.admin?'Attendee insights':'Activity sharing','secondary')+'<a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>':''),
+ (!local?'<div id="analyticsSettings" hidden></div><a class="source" href="mailto:contact@basamalasaly.com">contact@basamalasaly.com</a>':''),
  local?btn('close','Done','primary'):btn('retry','Sync again','text')+btn('logout','Sign out','secondary'));
+ if(!local)window.TripInsights?.settings($('#analyticsSettings'));
 }
 
 let signingOut=false;
@@ -614,6 +673,9 @@ async function act(b){
  if(!ready())return;
  switch(action){
   case 'account':return account();
+  case 'community-notes':
+    if(!labels.people||!map.has(id))return;
+    peopleSession=id;return visit('people');
   case 'open-conference':
     if(!confs.some(c=>c.id===id))return refresh();
     switchConference(id);index();return visit('program');
@@ -626,8 +688,6 @@ async function act(b){
     observerExpanded=!observerExpanded;
     b.setAttribute('aria-expanded',String(observerExpanded));
     b.closest('section').classList.toggle('unfold',observerExpanded);return;
-  case 'dismiss':settings('planner:welcome:'+active,'1');render();return;
-  case 'metrics':if(sheet.open)sheet.close();settings('planner:welcome:'+active,'1');render();return window.TripMetrics.open();
   case 'program':return visit('program');
   case 'add-conference':return assistant('conference');
   case 'manual-session':return manual('session');
@@ -694,7 +754,7 @@ window.addEventListener('hashchange',()=>{
  decisionDialog?.close('cancel');
  if(sheet.open)sheet.close();
  if(page()!=='explore')explore?.reset();
- reset();render();track('view');window.scrollTo(0,0);
+ reset();render();window.scrollTo(0,0);
 });
 async function launch(){
  await S.init({...config,onChange:()=>{updateSyncStatus();refresh().catch(problem)},onStatus:updateSyncStatus});

@@ -128,6 +128,7 @@
       clear(true);
       if (!online()) return;
       if (!text) { status.textContent='Enter a starting point first.'; query.focus(); return; }
+      window.TripInsights?.track('search');
       const id=sequence;
       const fresh=()=>current===api && sequence===id && online();
       const fail=()=>{

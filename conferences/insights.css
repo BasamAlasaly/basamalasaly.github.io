@@ -1,0 +1,57 @@
+.insightsHome{margin:24px 0 40px;padding-top:20px;border-top:1px solid var(--line);color:var(--ink);min-width:0;font-variant-numeric:tabular-nums}
+.insightsHome .insLine,.insFilters{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.insightsHome .insLine>button{margin-left:auto}
+.insightsHome .insPrivate{font-size:.75rem;font-weight:550;color:var(--pine);background:var(--aqua);border-radius:5px;padding:3px 8px}
+.insightsHome .insFilters{margin:16px 0}
+.insightsHome select,.insightSettings input[type=text]{background:white;color:var(--pine);border:1px solid var(--line);border-radius:7px;min-width:0;max-width:100%;font-size:.86rem;min-height:39px;padding:6px 10px}
+.insFilters select:nth-child(2){flex:1;min-width:115px}
+.insCounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0;row-gap:12px}
+.insCounts>div{padding-left:17px;border-left:1px solid var(--line);display:grid;align-content:space-between;gap:3px}
+.insCounts>div:first-child{border-left:0;padding-left:0}
+.insCounts span,.insFine,.insDates,.insightSettings .fine{font-size:.79rem;color:var(--dim)}
+.insCounts b{font:400 1.9rem/1.18 Georgia,serif}
+.insPanels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.insPanels>section{background:#fff;border:1px solid var(--line);padding:15px;border-radius:10px;min-width:0}
+#app .insPanels h3{font-size:.94rem;font-weight:590}
+.insPanels select{margin-left:auto;font-size:.8rem;padding:4px 7px;min-height:31px}
+.insBars{display:flex;align-items:end;gap:3%;height:124px;overflow:hidden;border-bottom:1px solid var(--line);margin:8px 0 3px}
+.insBar{flex:1;display:flex;flex-direction:column;justify-content:end;height:100%;align-items:center;min-width:0;gap:4px}
+.insBar i{background:var(--teal);width:100%;max-width:27px;border-radius:3px 3px 0 0}
+.insBar:last-child i{background:#178276}
+.insVal{font-size:.74rem;color:var(--ink);display:block}
+.insDense{gap:1px}
+.insDense i{border-radius:2px 2px 0 0}
+.insDates{justify-content:space-between}
+.insUse{display:grid;align-items:center;grid-template-columns:minmax(0,47%) 1fr auto;gap:9px;margin-top:12px;font-size:.8rem;line-height:1.3}
+.insUse>div{height:8px;background:var(--aqua);border-radius:4px;overflow:hidden}
+.insUse i{height:100%;background:#178276;border-radius:4px;display:block}
+.insUse b{font-weight:550}
+.insightsHome .insFine{margin:11px 0 8px}
+.insightsHome .insEmpty{background:white;border-radius:8px;border:1px solid var(--line);padding:14px;color:var(--dim);font-size:.88rem}
+.insightsHome details{border-bottom:1px solid var(--line)}
+.insightsHome summary,.insightSettings summary{padding:10px 0;cursor:pointer;color:var(--pine);font-size:.88rem;font-weight:570}
+.insTable{max-width:100%;overflow:auto;max-height:322px}
+.insTable table{width:100%;text-align:right;border-collapse:collapse;font-size:.825rem}
+.insTable td,.insTable th{padding:8px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.insTable th{font-weight:540}
+.insTable th:first-child{text-align:left}
+.insTable thead th{position:sticky;top:0;background:var(--aqua);color:var(--pine)}
+.insightSettings{padding-block:12px;border-block:1px solid var(--line);font-size:.89rem}
+.insightSettings p{margin:8px 0}
+.insightSettings label{display:flex;align-items:center;gap:9px;min-height:42px;font-weight:550;cursor:pointer}
+.insightSettings input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--teal)}
+.insightSettings button{white-space:normal;margin-top:6px}
+.insightSettings p:empty{display:none}
+@media(max-width:740px){
+ .insPanels{grid-template-columns:minmax(0,1fr)}
+ .insCounts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .insCounts>div:nth-child(3){border-left:0;padding-left:0}
+ .insFilters select,.insFilters select:nth-child(2){width:100%;flex:1 1 100%;min-height:44px}
+ .insFilters{gap:7px}
+ .insightsHome .insLine{gap:6px}
+ .insBar .insVal{font-size:.7rem}
+ .insBars{gap:1.2%}
+ .insDense{gap:1px}
+ .insightSettings input[type=text],.insightsHome select{font-size:1rem}
+ .insightSettings label{flex-wrap:wrap}
+}

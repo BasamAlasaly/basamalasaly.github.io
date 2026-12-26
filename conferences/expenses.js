@@ -62,6 +62,7 @@ function mount(root,context){
     const activeForm=sheet.querySelector('form');
     await store.saveExpenses(cid,snapshot,writes,removeIds,uploads);
     check();
+    if(writes.some(r=>r.recordType==='expense'))context.track?.('expense');
     if(sheet.open&&sheet.contains(activeForm))sheet.close();
     await refresh();check();toast(message);
   }
@@ -158,7 +159,7 @@ function mount(root,context){
           result=await window.TripReceiptZip.pack(entries);
         }
         await verify();
-        download(result,fileName+'.'+mode);
+        download(result,fileName+'.'+mode);context.track?.('expenseExport');
         status.textContent='Download started.';
         if(cleanup)offerCleanup(fileName+'.zip',files);
       }catch(err){status.textContent='No report downloaded. '+err.message}

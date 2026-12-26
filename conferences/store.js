@@ -463,15 +463,21 @@
     const epoch = generation, owner = scope, uid = user.uid;
     // A Firestore commit can remain unresolved after termination. Release
     // the cross-tab sync lock so a later sign-in can start a fresh sync.
+    const began=Date.now();
     const stopped = new Promise(resolve => { syncRun = resolve; });
     if (syncError) { syncError = ''; statusChanged(); }
     clearTimeout(retryTimer);
     const run = () => Promise.race([flush(owner,uid,epoch),stopped]);
     const task = navigator.locks ? navigator.locks.request('conference-sync:' + owner,run) : run();
     task.then(() => {
-      if (epoch === generation) syncError = '';
+      if (epoch === generation) {
+        syncError = '';
+        const ms=Date.now()-began;
+        window.TripInsights?.track(ms<1000?'syncFast':ms<3000?'syncMedium':'syncSlow');
+      }
     }).catch(err => {
       if (epoch !== generation) return;
+      window.TripInsights?.track('syncError');
       syncError = err.code === 'permission-denied' || err.code === 'storage/unauthorized'
         ? 'Cloud access was denied. Your unsynced changes remain on this device.'
         : 'Sync interrupted. Changes are saved on this device and will retry.';
@@ -714,6 +720,19 @@
     changed();
   }
 
+  async function community(data) {
+    if (closing || !user || !cloud || cloud.auth.currentUser?.uid!==user.uid || !online())
+      throw new Error('Connect and sign in to use sharing and account settings.');
+    if (!options.appCheckSiteKey) throw new Error('The planner needs Firebase App Check.');
+    const who=user.uid, epoch=generation, {app,fn}=cloud;
+    const call=fn.httpsCallable(fn.getFunctions(app,'us-central1'),'plannerCommunity',
+      {timeout:data.action==='recap.generate'?540000:45000});
+    const result=await call(data);
+    if (closing || epoch!==generation || user?.uid!==who || cloud?.auth.currentUser?.uid!==who)
+      throw new Error('Your account changed. Try again.');
+    return result.data;
+  }
+
   async function ask(data) {
     if (!user) throw new Error('Sign in with Google to use the assistant.');
     if (!online()) throw new Error('Connect to the internet to use the assistant.');
@@ -899,6 +918,6 @@
 
   window.TripStore = Object.freeze({
     init, status, login, logout, retry, list, save, saveExpenses, remove, attach, blob,
-    removeFile:id => remove([id]), ask, places, loadPlaces, usage, shareUsage, incrementUsage, sendMetric
+    removeFile:id => remove([id]), ask, community, places, loadPlaces, usage, shareUsage, incrementUsage, sendMetric
   });
 })();
