@@ -82,15 +82,17 @@ function cell(value){
   if(/^[\s\u200b-\u200f]*[=+@-]|^[\t\r\n]/.test(text.normalize('NFKC')))text="'"+text;
   return '"'+text.replaceAll('"','""')+'"';
 }
-function build(conference,expenses,funding,receipts=[]){
-  const {total,personal,allocated,available,remaining}=calculate(expenses,funding);
-  const proposed=funding?.status==='proposed';
-  if(funding&&!proposed&&funding.status!=='confirmed')throw Error('Choose proposed or confirmed funding.');
+function build(conference,expenses,funding,receipts=[],{generated='',requester=''}={}){
+  const totals=calculate(expenses,funding);
+  const {total,personal,allocated,available,remaining}=totals;
+  const proposed=funding?.status==='proposed'&&funding.cents>0;
+  if(funding&&!['proposed','confirmed'].includes(funding.status))throw Error('Choose proposed or confirmed funding.');
   const balance=proposed?'Estimated balance':'Balance';
   const rows=[['Conference',conference],[],
     ['Expense #','Date','Description','Category','Paid (USD)','Personal (USD)',
      (proposed?'Proposed funding':'Funding applied')+' (USD)',balance+' (USD)','Receipt status','Receipt files','Notes']];
-  const files=[],byExpense=new Map(),seen=new Set(),breakdown=[];
+  // Number each expense and its files just once, for every report format.
+  const files=[],byExpense=new Map(),seen=new Set(),breakdown=[],numbered=[];
   for(const receipt of receipts){
     if(!byExpense.has(receipt.itemId))byExpense.set(receipt.itemId,[]);
     byExpense.get(receipt.itemId).push(receipt);
@@ -106,6 +108,8 @@ function build(conference,expenses,funding,receipts=[]){
       files.push({id:file.id,name});
       return name;
     });
+    const {title,date,category,cents,personal,allocated:applied,notes,split:detail}=e;
+    numbered.push({number,title,date,category,cents,personal,allocated:applied,notes,split:detail,receiptNames:paths});
     rows.push([number,e.date,e.title,e.category,e.cents,e.personal,e.allocated,e.cents-e.personal-e.allocated,
       paths.length?'Attached':'Missing',paths.join(' | '),e.notes]);
     if(e.split){
@@ -125,7 +129,7 @@ function build(conference,expenses,funding,receipts=[]){
   // reduces the balance. The full award and unused funding are informational.
   rows.push([],['Calculation','Source','Status','Amount (USD)','Total funding (USD)','Unallocated (USD)','Notes'],
     ['Total paid','','',total],['Personal costs','','',-personal]);
-  if(funding)rows.push(['Funding adjustment',funding.title,proposed?'Proposed':'Confirmed',
+  if(funding)rows.push(['Funding adjustment',funding.title,funding.status==='proposed'?'Proposed':'Confirmed',
     -allocated,funding.cents,available,funding.notes]);
   rows.push([balance,'','',remaining]);
   if(breakdown.length){
@@ -134,8 +138,11 @@ function build(conference,expenses,funding,receipts=[]){
     for(const row of breakdown)rows.push(row);
   }
   const width=rows[2].length;
+  if(requester)rows[0].push('Requested by',requester);
+  if(generated)rows[0].push('Prepared',generated);
   const csv='\ufeff'+rows.map(row=>row.concat(Array(width-row.length).fill(null)).map(cell).join(',')).join('\r\n')+'\r\n';
-  return {csv,files};
+  const source=funding?{title:funding.title,cents:funding.cents,status:funding.status,notes:funding.notes}:null;
+  return {csv,files,packet:{conference,generated,requester,expenses:numbered,funding:source,totals}};
 }
 window.TripExpenseReport=Object.freeze({parseCents,money,split,calculate,build});
 })();

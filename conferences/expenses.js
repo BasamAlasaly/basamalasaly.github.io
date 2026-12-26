@@ -70,13 +70,18 @@ function mount(root,context){
       (receipts.length===1?' receipt':' receipts')+'</p>'+totals+
       (missing?'<p class="small missing">The report will mark '+missing+(missing===1?' expense':' expenses')+' without a receipt.</p>':'')+
       (proposed?'<p class="small">Proposed funding is labeled separately. The balance is an estimate.</p>':'')+
-      '<p class="small">The CSV includes expense notes and itemized exclusions. The ZIP includes the same report and all attached originals. Downloads stay on this device.</p>'+
-      '<div class="row">'+action('zip','Report + receipts (.zip)','primary')+action('csv','Report only (.csv)','secondary')+action('print','Print / Save PDF')+'</div><p role="status" class="small" id="packStatus"></p>','','expenseSheet');
-    const status=sheet.querySelector('#packStatus');
+      '<label class="field">Requested by (optional)<input id="costRequester" placeholder="Name for this export only" autocomplete="off"></label>'+
+      '<div class="exportPacket"><h3>Reimbursement package</h3>'+
+      '<p class="small">The ZIP contains a PDF, Excel workbook and CSV, plus each original receipt in its own file. The reports list the filenames beside the matching expense.</p>'+
+      action('zip','Download package (.zip)','primary')+'</div>'+
+      '<div><h3>Report only</h3><div class="row exportFormats">'+action('pdf','PDF','secondary')+action('xlsx','Excel','secondary')+action('csv','CSV','secondary')+'</div></div>'+
+      '<p class="small">Reports include your expense notes and exclusions. Downloads stay on this device.</p>'+
+      '<p role="status" class="small" id="packStatus"></p>','','expenseSheet');
+    const status=sheet.querySelector('#packStatus'),requester=sheet.querySelector('#costRequester');
     status.parentElement.addEventListener('click',async ev=>{
       const b=ev.target.closest('[data-cost]');if(!b||b.disabled)return;
       const mode=b.dataset.cost;
-      const buttons=sheet.querySelectorAll('[data-cost]');
+      const buttons=sheet.querySelectorAll('[data-cost], #costRequester');
       buttons.forEach(el=>el.disabled=true);
       try{
         const verify=async()=>{
@@ -88,25 +93,38 @@ function mount(root,context){
             throw Error('Expenses changed. Reopen the report to export the latest version.');
         };
         await verify();
-        const {csv,files}=report.build(conf.title,expenses,funding,receipts);
+        const {csv,files,packet}=report.build(conf.title,expenses,funding,receipts,{
+          generated:today(),requester:requester.value.trim()
+        });
         if(files.length!==receipts.length)throw Error('Some receipts are still syncing. Try again once synced.');
-        const data=new Blob([csv],{type:'text/csv;charset=utf-8'});
         const fileName=(conf.title.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'Conference')+'-expenses';
-        if(mode==='print'){sheet.close();window.print();return}
-        if(mode==='csv')download(data,fileName+'.csv');
-        else{
-          const entries=[{name:'report.csv',blob:data}];
-          for(const file of files){
+        const entries=[];
+        if(mode==='zip'||mode==='pdf'){
+          status.textContent='Preparing the PDF…';
+          entries.push({name:'reimbursement.pdf',blob:await window.TripExpensePdf.build(packet)});
+        }
+        if(mode==='zip'||mode==='xlsx'){
+          status.textContent='Preparing the Excel workbook…';
+          entries.push({name:'reimbursement.xlsx',blob:await window.TripExpenseXlsx.build(packet)});
+        }
+        if(mode==='zip'||mode==='csv'){
+          entries.push({name:'report.csv',blob:new Blob([csv],{type:'text/csv;charset=utf-8'})});
+        }
+        let result=entries[0].blob;
+        if(mode==='zip'){
+          const expected=new Map(receipts.map(f=>[f.id,f.size]));
+          for(const [index,file] of files.entries()){
             check();if(!status.isConnected||!sheet.open)return;
-            status.textContent='Collecting receipt '+entries.length+' of '+files.length+'…';
+            status.textContent='Collecting receipt '+(index+1)+' of '+files.length+'…';
             const blob=await store.blob(file.id);
-            if(blob.size!==receipts.find(r=>r.id===file.id).size)throw Error('An original is incomplete. Sync and retry.');
+            if(blob.size!==expected.get(file.id))throw Error('An original is incomplete. Sync and retry.');
             entries.push({name:file.name,blob});
           }
           status.textContent='Preparing ZIP…';
-          const zip=await window.TripReceiptZip.pack(entries);
-          await verify();download(zip,fileName+'.zip');
+          result=await window.TripReceiptZip.pack(entries);
         }
+        await verify();
+        download(result,fileName+'.'+mode);
         status.textContent='Download started.';
       }catch(err){status.textContent='No report downloaded. '+err.message}
       finally{buttons.forEach(el=>el.disabled=false)}
@@ -273,12 +291,12 @@ function editor(ctx,previous,files){
       if(data.lines.some(l=>l.kind!=='item'))byName('category').value='Meals';
       byName('itemized').checked=data.lines.length>0;
       byName('exact').checked=false;
-      byName('alcohol').checked=data.lines.some(l=>l.kind==='alcohol');
+      byName('alcohol').checked=false;
       byName('beverage').checked=false;
       for(const k of charges)byName(k).value=decimal(data[k]);
-      fillLines(data.lines.map(l=>({...l,included:l.kind!=='alcohol'})));
+      fillLines(data.lines.map(l=>({...l,included:true})));
       update();
-      msg.textContent=['Check the draft before saving.',checked('alcohol')?'Items marked as alcohol were excluded.':'',...data.warnings].filter(Boolean).join(' ');
+      msg.textContent=['Check the draft before saving.',data.lines.length?'All items start included. You can exclude individual items or drinks below.':'',...data.warnings].filter(Boolean).join(' ');
     }catch(ex){msg.textContent=ex.message.replace(/ \[400\]$/,'')}
   }
   if(canAttach)byName('receipts').addEventListener('change',()=>{

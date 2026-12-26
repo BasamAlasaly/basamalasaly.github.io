@@ -97,3 +97,8 @@
  .costRow details::details-content{content-visibility:visible}
  .costSummary{margin-bottom:18px;break-inside:avoid}
 }
+
+.exportPacket{display:grid;gap:11px;padding-block:17px;border-block:1px solid var(--line)}
+.exportPacket .cpb{justify-self:start;white-space:normal}
+.exportFormats{gap:8px;margin-top:12px}
+#packStatus:empty{display:none}

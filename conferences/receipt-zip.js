@@ -20,7 +20,8 @@ async function crc32(blob){
 
 function checkPath(name,files,dirs){
   const parts=typeof name==='string'?name.split('/'):[];
-  if(!parts.length||name.length>65535||parts.some(part=>!part||/[^a-zA-Z0-9_. -]/.test(part)||
+  // The OOXML workbook package requires this one fixed root part name.
+  if(!parts.length||name.length>65535||parts.some(part=>!part||(name!=='[Content_Types].xml'&&/[^a-zA-Z0-9_. -]/.test(part))||
     /^ |[. ]$/.test(part)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part))){
     throw Error('Invalid file name in the receipt export.');
   }
