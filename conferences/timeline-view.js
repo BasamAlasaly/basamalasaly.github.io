@@ -5,21 +5,26 @@ const {esc:h,dateLabel,tz,conflict}=window.TripCore;
 const {time,duration}=window.PlannerTimeline;
 const pct=m=>(m/14.4).toFixed(4)+'%';
 const range=row=>time(row.start)+(row.point?'':' – '+time(row.end));
+const maybe=r=>r.item.tentative===true;
+const markClass=r=>maybe(r)?'tlMaybe'+(r.point?' tlMaybePoint':''):r.point?'tlPoint':r.item.kind==='session'?'tlSession':'tlTrip';
 function overview(days,day,conf,btn){
  const axis=['12a','6a','Noon','6p','12a'].map(t=>'<span>'+t+'</span>').join('');
+ const showMaybe=days.some(d=>d.items.some(maybe));
  const rows=days.map(d=>{
    const selected=d.date===day;
-   const marks=d.items.map(r=>'<i class="'+(r.point?'tlPoint':r.item.kind==='session'?'tlSession':'tlTrip')+'" style="left:'+pct(r.start)+';width:'+pct(r.end-r.start)+'"></i>').join('');
-   const text=d.busy?duration(d.busy):d.items.length?'—':'Open';
-   const desc=d.items.map(r=>range(r)+' '+r.item.title).join(', ');
+   // Use separate lanes so a tentative talk can never obscure a commitment.
+   const split=d.blocks.length&&d.items.some(maybe);
+   const marks=d.items.map(r=>'<i class="'+markClass(r)+'" style="left:'+pct(r.start)+';width:'+pct(r.end-r.start)+'"></i>').join('');
+   const text=d.busy?duration(d.busy):d.blocks.length?'—':'Open';
+   const desc=d.items.map(r=>range(r)+(maybe(r)?' · Maybe · ':' ')+r.item.title).join(', ');
    return '<button type="button" class="tlBand" data-do="timeline-day" data-id="'+d.date+'" aria-pressed="'+selected+'" title="'+h(desc||'No plans')+'">'+
-     '<span>'+dateLabel(d.date)+'</span><span class="tlTrack" aria-hidden="true">'+marks+'</span><b>'+text+'</b></button>';
+     '<span>'+dateLabel(d.date)+'</span><span class="tlTrack'+(split?' tlSplit':'')+'" aria-hidden="true">'+marks+'</span><b>'+text+'</b></button>';
  }).join('');
  return '<section class="tlOverview" aria-label="Itinerary overview"><div class="row tlTop"><h2>At a glance</h2>'+
    (day?btn('timeline-day','All days','text','','program'):'<span class="small">'+h(tz(conf.start+'T12:00',conf.zone))+' · '+h(conf.zone.replaceAll('_',' '))+'</span>')+'</div>'+
-   '<div class="tlKey"><span>Program</span><span>Travel &amp; activities</span><span>Reminder</span></div>'+
+   '<div class="tlKey"><span>Program</span><span>Travel &amp; activities</span>'+(showMaybe?'<span class="tlMaybeKey">Maybe</span>':'')+'<span>Reminder</span></div>'+
    '<div class="tlScale"><span>Day</span><span class="tlTicks">'+axis+'</span><span>Busy</span></div>'+rows+
-   '<p class="small">Select a day to focus on it. Free time is shown between plans.</p></section>';
+   '<p class="small">Select a day to focus on it. '+(showMaybe?'Striped events are tentative and leave your time free.':'Free time is shown between plans.')+'</p></section>';
 }
 function gapRow(date,gap,icon){
  const iso=m=>date+'T'+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
@@ -29,10 +34,10 @@ function gapRow(date,gap,icon){
 function eventRow(r,block,hasNote,icon){
  const e=r.item;
  const label=r.endpoint==='checkin'?'Check-in':r.endpoint==='checkout'?'Check-out':e.type||({flight:'Flight',activity:'Activity',session:'Session'})[e.kind]||'Event';
- const overlap=block.items.some(other=>other!==r&&conflict(e,other.item));
- return '<button type="button" class="tlEvent'+(e.kind==='session'?'':' tlOther')+'" data-do="timeline-event" data-id="'+h(e.id)+'">'+
+ const overlap=block?.items.some(other=>other!==r&&conflict(e,other.item));
+ return '<button type="button" class="tlEvent'+(e.kind==='session'?'':' tlOther')+(maybe(r)?' tlTentative':'')+'" data-do="timeline-event" data-id="'+h(e.id)+'">'+
    '<span class="tlTime"><b>'+time(r.start)+'</b>'+(r.point?'':'<span>'+time(r.end)+'</span>')+'</span>'+
-   '<span class="tlWhat"><span class="tlMeta"><b>'+h(label)+'</b>'+
+   '<span class="tlWhat"><span class="tlMeta">'+(maybe(r)?'<span class="tlMaybeBadge">Maybe</span>':'')+'<b>'+h(label)+'</b>'+
    (e.location?'<span>'+icon('pin')+h(e.location)+'</span>':'')+
    (r.continuesBefore?'<span>From previous day</span>':'')+(r.continuesAfter?'<span>Continues tomorrow</span>':'')+
    (hasNote(e.id)?'<span class="tlHasNote">'+icon('notes')+'Notes</span>':'')+
@@ -41,12 +46,19 @@ function eventRow(r,block,hasNote,icon){
 }
 function render({days,day,conf,btn,icon,hasNote}){
  const detail=days.filter(d=>!day||d.date===day).map(d=>{
-   const breaks=new Map(d.gaps.map(g=>[g.start,g]));
+   // A free interval follows the last confirmed row of its block. Render
+   // from items so even tentative rows inside a gap stay in time order.
+   const blocks=new Map(),lastAt=new Map();
+   for(const b of d.blocks){
+     for(const r of b.items)blocks.set(r,b);
+     lastAt.set(b.end,b.items[b.items.length-1]);
+   }
+   const breaks=new Map(d.gaps.map(g=>[lastAt.get(g.start),g]));
    const text=d.busy?duration(d.busy)+' busy':'';
    const zone=h(tz(d.date+'T12:00',conf.zone));
-   const body=d.blocks.map(b=>{
-     const gap=breaks.get(b.end);
-     return '<div class="tlBlock">'+b.items.map(r=>eventRow(r,b,hasNote,icon)).join('')+'</div>'+(gap?gapRow(d.date,gap,icon):'');
+   const body=d.items.map(r=>{
+     const b=blocks.get(r),gap=breaks.get(r);
+     return '<div class="tlBlock'+(b&&b.items[0]!==r?' tlParallel':'')+'">'+eventRow(r,b,hasNote,icon)+'</div>'+(gap?gapRow(d.date,gap,icon):'');
    }).join('');
    return '<section class="tlDate"><div class="daytitle"><h2>'+dateLabel(d.date,true)+'</h2><span>'+(text?text+' · ':'')+zone+'</span></div>'+
      (body||'<div class="tlOpen">Nothing scheduled '+btn('program','Browse program','text','','forward')+'</div>')+'</section>';

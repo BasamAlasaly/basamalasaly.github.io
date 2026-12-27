@@ -26,6 +26,9 @@ function summarize(date,segments){
  const blocks=[],gaps=[];
  let busy=0,until=-Infinity;
  for(const {row,from,to} of segments){
+   // Keep maybes in chronological order in items. Only confirmed entries
+   // define busy blocks, overlap warnings and the edges of free intervals.
+   if(row.item.tentative===true)continue;
    const last=blocks[blocks.length-1];
    if(last&&from>until&&row.start>last.end){
      gaps.push({start:last.end,end:row.start,minutes:(from-until)/minute});

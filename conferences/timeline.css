@@ -1,3 +1,4 @@
+#app,#sheet{--tl-maybe:#694697;--tl-maybe-bg:#f4effb;--tl-hatch:repeating-linear-gradient(135deg,var(--tl-maybe) 0 2px,var(--tl-maybe-bg) 2px 5px)}
 .tlSwitch{display:inline-flex;gap:3px;border:1px solid var(--line);background:white;border-radius:9px;padding:3px;margin:0 0 13px}
 .tlSwitch .cpb{min-height:36px;padding:6px 15px}
 .tlSwitch .cpb[aria-pressed=true]{background:var(--teal);color:white}
@@ -9,6 +10,7 @@
 .tlKey span,.tlMeta span,.tlGap>span:first-child{display:inline-flex;align-items:center;gap:5px}
 .tlKey span:before{content:"";display:inline-block;width:12px;height:10px;border-radius:3px;background:var(--teal)}
 .tlKey span:nth-child(2):before{background:var(--tl-trip)}
+.tlKey .tlMaybeKey:before,.tlTrack .tlMaybe,.tlMaybeBadge:before,.tlTentative .tlWhat:before{background:var(--tl-hatch);box-shadow:inset 0 0 0 1px var(--tl-maybe)}
 .tlKey span:last-child:before{width:8px;height:8px;background:var(--tl-pin);transform:rotate(45deg);border-radius:1px}
 .tlScale,.tlBand{width:100%;display:grid;grid-template-columns:6.3rem 1fr 4.8rem;gap:12px;align-items:center;text-align:left;padding:0 7px;font-size:.88rem}
 .tlScale{font-size:.76rem;color:var(--dim);margin-bottom:3px}
@@ -22,13 +24,23 @@
 .tlTrack i{display:block;position:absolute;inset-block:0;min-width:2px;border-radius:3px;background:var(--teal)}
 .tlTrack .tlTrip{background:var(--tl-trip)}
 .tlTrack .tlPoint{background:var(--tl-pin);min-width:10px;height:10px;top:4px;transform:translateX(-50%) rotate(45deg);outline:1px solid white;z-index:1;border-radius:1px}
+.tlTrack .tlMaybe{min-width:4px;border-radius:2px}
+.tlTrack .tlMaybePoint{min-width:7px;transform:translateX(-50%)}
+.tlTrack.tlSplit{height:23px}
+.tlSplit .tlSession,.tlSplit .tlTrip{bottom:12px}
+.tlSplit .tlPoint{top:1px}
+.tlSplit .tlMaybe{top:12px}
 .tlOverview p.small{margin:10px 7px 0}
 .tlDate{margin-top:32px}
 .tlDate .daytitle{flex-wrap:wrap}
 .tlBlock,.tlOpen{border-top:1px solid var(--line)}
 .tlOpen{color:var(--dim);padding:10px 0}
 .tlEvent{display:grid;grid-template-columns:5.4rem minmax(0,1fr) auto;gap:12px;width:100%;background:none;border:0;text-align:left;align-items:center;padding:0 10px 0 0;line-height:1.4}
-.tlEvent+.tlEvent{border-top:1px dashed var(--line)}
+.tlBlock.tlParallel{border-top-style:dashed}
+.tlEvent.tlTentative{background-image:repeating-linear-gradient(135deg,transparent 0 6px,#6946970e 6px 9px);background-color:color-mix(in srgb,var(--tl-maybe-bg) 55%,var(--bg))}
+.tlEvent.tlTentative:hover{background-color:var(--tl-maybe-bg)}
+.tlMaybeBadge{background:white;color:var(--tl-maybe);font-weight:650;line-height:1.4;padding:1px 6px;border-radius:4px;box-shadow:inset 0 0 0 1px #69469745}
+.tlMaybeBadge:before{content:"";width:12px;height:10px;border-radius:2px}
 .tlEvent:hover{background:var(--aqua)}
 .tlTime{align-self:start;display:grid;font-size:.88rem;color:var(--dim);padding-top:15px}
 .tlTime b{color:var(--ink)}

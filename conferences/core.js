@@ -102,7 +102,8 @@ function ics(events,conf){
     const stable=e.calendarUid||e.id+'@conference-planner.local';
     parts.push('BEGIN:VEVENT','UID:'+quote(stable),'DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(start(e)));
     if(e.end)parts.push('DTEND:'+stamp(end(e)));
-    if(e.kind==='hotel')parts.push('TRANSP:TRANSPARENT');
+    if(e.tentative)parts.push('STATUS:TENTATIVE');
+    if(e.kind==='hotel'||e.tentative)parts.push('TRANSP:TRANSPARENT');
     parts.push('SUMMARY:'+quote(e.title),'LOCATION:'+quote(e.location||''),'DESCRIPTION:'+quote(desc),'END:VEVENT');
   }
   return [...parts,'END:VCALENDAR'].map(fold).join('\r\n')+'\r\n';
