@@ -28,7 +28,10 @@ function snapshot(privateRows,cid,items){
   const events=items.filter(e=>e.kind==='session'),byId=new Map(events.map(e=>[e.id,e]));
   const hidden=new Set((Array.isArray(local?.hidden)?local.hidden:[]).filter(id=>byId.has(id)));
   const version=catalogVersion(events);
-  const current=!!(profile&&account.revision&&local?.profileRevision===account.revision&&local.catalog===version);
+  // Keep existing picks when an update only adds supplemental program entries.
+  // The next user-requested refresh ranks and fingerprints the entire catalog.
+  const current=!!(profile&&account.revision&&local?.profileRevision===account.revision&&
+    (local.catalog===version||(events.some(e=>e.supplemental)&&local.catalog===catalogVersion(events.filter(e=>!e.supplemental)))));
   const matches=new Map();
   if(current&&Array.isArray(local.picks))for(const r of local.picks){
     if(r&&byId.has(r.id)&&!hidden.has(r.id)&&typeof r.reason==='string')matches.set(r.id,r);

@@ -474,6 +474,14 @@ function listHTML(entries=listingRows(page())){
    }).join('')+'</section>';
  }).join('');
 }
+const scheduleKey=()=>'planner:schedule-view:'+active;
+function timelineEvent(e){
+ const note=noteFor(e.id),saved=note||filesFor(e.id).length;
+ show('Itinerary details','<h3>'+h(e.title)+'</h3>'+journey(e)+detail('Location',e.location)+
+   (note?.text?'<div class="tlNotes"><strong>Private notes</strong>\n'+h(note.text)+'</div>':'')+
+   btn('note',saved?'Notes & attachments':'Add note','text',e.id,'notes')+
+   '<div class="details">'+details(e)+'</div>','','tlDialog');
+}
 function render(){
  const s=S.status(),view=page(),tab=labels[view];
  syncInsights(s,view);
@@ -495,7 +503,14 @@ function render(){
  const previous=document.activeElement,focused=previous?.dataset?.do,focusId=previous?.dataset?.id;
  const checkoutFocus=!!previous?.closest?.('[data-checkout]');
  const select=confs.map(c=>op(c.id,c.title,conf.id)).join('');
- const entries=listingRows(view),dates=Array.from(new Set(entries.map(row=>row.date))).sort();
+ const entries=listingRows(view);
+ const canShowTimeline=view==='schedule'&&window.PlannerTimelineView&&window.PlannerTimeline;
+ const days=canShowTimeline&&settings(scheduleKey())==='timeline'?window.PlannerTimeline.build(plans,conf):[];
+ const timeline=days.length>0;
+ const dates=timeline?days.map(d=>d.date):Array.from(new Set(entries.map(row=>row.date))).sort();
+ const switcher=canShowTimeline?'<div class="tlSwitch" role="group" aria-label="Itinerary view">'+
+   btn('schedule-view','List','','list','program','aria-pressed="'+!timeline+'"')+
+   btn('schedule-view','Timeline','','timeline','schedule','aria-pressed="'+timeline+'"')+'</div>':'';
  if(day&&!dates.includes(day))day='';
  const num=plans.length;
  const tabs=Object.entries(labels).map(([v,n])=>'<a href="#'+v+'" '+(v===view?'aria-current="page"':'')+'>'+icon(v)+n+(v==='schedule'?'<small>'+num+'</small>':'')+'</a>').join('');
@@ -503,13 +518,14 @@ function render(){
  const choices=types.map(t=>op(t,t,type)).join('');
  const filters='<div class="tools"><label class="search">'+icon('search')+'<input id="q" aria-label="Search events and notes" type="search" placeholder="Search sessions, speakers or notes" value="'+h(query)+'"></label><select id="type" aria-label="Filter by type">'+op('','All types',type)+choices+'</select>'+
  (view==='program'&&suggestions?.state?btn('rec','For you',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
+ const timelineHTML=timeline?window.PlannerTimelineView.render({days,day,conf,btn,icon,hasNote:id=>noteFor(id)||filesFor(id).length}):'';
  const talk=view==='expenses'?'':observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
  app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><a class="homeLink" href="#home" aria-label="My conferences" title="My conferences">'+icon('back')+'<span>Conferences</span></a><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+themeButton()+btn('add-conference','','square','','plus','aria-label="Add conference" title="Add conference"')+accountButton(s)+'</div></div></header>'+
  '<section class="hero"><div class="frame"><div class="eyebrow">'+h(conf.full||conf.title)+'</div><h1>'+h(view==='program'?'Conference program':view==='travel'?'Travel & activities':view==='explore'?'Explore nearby':tab)+'</h1><div class="facts"><span>'+icon('schedule')+h(dateRange(conf))+'</span><span>'+icon('pin')+h(conf.location)+'</span><span>'+icon('clock')+h(tz(conf.start+'T12:00',conf.zone))+'</span></div></div></section>'+
- '<main class="frame grid '+view+'Grid" id="main">'+(view==='people'?'<div id="community"></div>':view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
+ '<main class="frame grid '+view+'Grid" id="main">'+(view==='people'?'<div id="community"></div>':view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':switcher+(timeline?timelineHTML:'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
  (view==='program'?btn('manual-session','Add event','text','','plus'):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
- '<div id="listing">'+listHTML(entries)+'</div>')+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
+ '<div id="listing">'+listHTML(entries)+'</div>'))+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
  (conf===bundled&&program.materials?'<a class="source" href="'+h(program.materials.url)+'" target="_blank" rel="noreferrer">'+h(program.materials.label)+'</a>':'')+policies+'</footer>';
  if(view==='people'){
    const who=active,cid=conf.id,sessionId=peopleSession;
@@ -884,6 +900,16 @@ async function act(b){
   case 'dismiss-pick':return dismissSuggestion(id);
   case 'reset-picks':reset();rec=true;render();return;
   case 'undo':if(undo)return undo();return;
+  case 'schedule-view':
+    if(page()==='schedule'&&(id==='list'||id==='timeline')){
+      settings(scheduleKey(),id);query='';type='';rec=false;render();
+    }return;
+  case 'timeline-day':day=id===day?'':id;render();return;
+  case 'timeline-event':return timelineEvent(currentEvent(id));
+  case 'timeline-add':{
+    const [start,end]=id.split('/');
+    return manual('activity',null,{start,end,zone:conf.zone});
+  }
   case 'day':day=id;render();return;
   case 'clear':if(!chosen.size||confirm('Remove all session picks from this conference? Travel and notes will stay.'))return pick([...chosen],false);return;
   case 'spot':return spotlight(id);

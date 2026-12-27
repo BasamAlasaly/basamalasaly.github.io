@@ -695,6 +695,21 @@ const program = {
       "parent": "posters"
     },
     {
+      "id": "poster-9",
+      "day": 5,
+      "start": 765,
+      "end": 810,
+      "kind": "Poster",
+      "title": "Beyond ICD Codes: Fine-Tuning LLMs for In-Hospital Cardiac Arrest Identification from EHR Notes",
+      "location": "Salon 1 · Board 9",
+      "people": "Davy Weissenbacher, Jonathan Vo, Audrey Uy-Evanado, Kyndaron Reinier, Harpriya Chugh, Kadiyala Vishnu, Mythreye Venkatesan, Karen O’Connor, Sumeet S. Chugh, Graciela Gonzalez-Hernandez",
+      "note": "Presented by Davy Weissenbacher.",
+      "link": "https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html",
+      "session": null,
+      "parent": "posters",
+      "supplemental": true
+    },
+    {
       "id": "poster-29",
       "day": 5,
       "start": 765,
@@ -708,6 +723,51 @@ const program = {
       "link": "https://psb.stanford.edu/conference-materials/poster/watchssposter.pdf",
       "session": null,
       "parent": "posters"
+    },
+    {
+      "id": "poster-85",
+      "day": 5,
+      "start": 765,
+      "end": 810,
+      "kind": "Poster",
+      "title": "Is Bigger Always Better? Comparing Fine-Tuned Encoders and Prompted LLMs for Clinical Text",
+      "location": "Salon 1 · Board 85",
+      "people": "Kevin Xie, William K.S. Ojemann, Brian Litt, Colin A. Ellis, Kevin B. Johnson",
+      "note": "Presented by Kevin Xie.",
+      "link": "https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html",
+      "session": null,
+      "parent": "posters",
+      "supplemental": true
+    },
+    {
+      "id": "poster-87",
+      "day": 5,
+      "start": 765,
+      "end": 810,
+      "kind": "Poster",
+      "title": "Somatic Mutational Landscapes in Failing Human Hearts: Genome-Wide Signatures and Regional Heterogeneity",
+      "location": "Salon 1 · Board 87",
+      "people": "Liying Xue, J. Brett Heimlich, Alexander G. Bick",
+      "note": "Presented by Liying Xue.",
+      "link": "https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html",
+      "session": null,
+      "parent": "posters",
+      "supplemental": true
+    },
+    {
+      "id": "poster-93",
+      "day": 5,
+      "start": 765,
+      "end": 810,
+      "kind": "Poster",
+      "title": "Whose evidence, and did it matter? Two counterfactual experiments on how large language models use cited clinical evidence",
+      "location": "Salon 1 · Board 93",
+      "people": "Sy Hwang, Andrew J. King, Danielle L. Mowery, Kevin B. Johnson, Cong Liu",
+      "note": "Presented by Sy Hwang.",
+      "link": "https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html",
+      "session": null,
+      "parent": "posters",
+      "supplemental": true
     },
     {
       "id": "posters-even",
@@ -736,6 +796,36 @@ const program = {
       "link": "https://f1000research.com/posters/15-1776",
       "session": null,
       "parent": "posters"
+    },
+    {
+      "id": "poster-34",
+      "day": 5,
+      "start": 810,
+      "end": 855,
+      "kind": "Poster",
+      "title": "ETHOS: Towards a Modular Ethics Framework for Clinical Multi-Agent Systems",
+      "location": "Salon 1 · Board 34",
+      "people": "Rakesh Sharma, Sydney Pugh, Cameron Beeche, Pankhuri Singhal, Rachel Wu, Margaret Eby, Jeffrey Duda, James Gee, Kyra O’Brien, Hersh Sagreiya, Marina Serper, Victoria Gershuni, Angela Bradbury, Anurag Verma, Eric Eaton, Kevin B. Johnson, Walter Witschey",
+      "note": "Presented by Sydney Pugh.",
+      "link": "https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html",
+      "session": null,
+      "parent": "posters",
+      "supplemental": true
+    },
+    {
+      "id": "poster-84",
+      "day": 5,
+      "start": 810,
+      "end": 855,
+      "kind": "Poster",
+      "title": "Detecting Self-Repairs from Spontaneous Speech with Prompt Ablation Across LLMs and a Fine-Tuned Encoder",
+      "location": "Salon 1 · Board 84",
+      "people": "Rachel Wu, Sydney Pugh, Karen O’Connor, Kevin Xie, Kyra O’Brien, Kevin Johnson",
+      "note": "Presented by Rachel Wu.",
+      "link": "https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html",
+      "session": null,
+      "parent": "posters",
+      "supplemental": true
     },
     {
       "id": "poster-104",
@@ -1318,6 +1408,6 @@ program.seed=function(){
     const link=e.kind==='Posters'?'https://psb.stanford.edu/conference-materials/poster/psb27_abstracts.html':e.kind==='Workshop'?'https://psb.stanford.edu/workshop/':e.kind==='Keynote'?'https://psb.stanford.edu/keynote/':'https://psb.stanford.edu/schedule/schedule.pdf';
     return {id:'psb-'+e.id,legacy:e.id,calendarUid:'psb2027-'+e.id+'@81bc615b3f844419b82c.psb-planner.local',recordType:'item',conferenceId:program.conference.id,title,kind:'session',
       type:e.workshop?'Workshop '+e.workshop:e.kind,location:e.location,start:local(e.day,e.start),end:local(e.day,e.end),zone:program.conference.zone,endZone:program.conference.zone,
-      authors:e.people||'',session:group,organizers:block?.organizers||'',group:e.session||0,parent:e.parent?'psb-'+e.parent:'',detail:e.note||'',description:e.description||'',link:e.link||link};
+      ...(e.supplemental?{supplemental:true}:{}),authors:e.people||'',session:group,organizers:block?.organizers||'',group:e.session||0,parent:e.parent?'psb-'+e.parent:'',detail:e.note||'',description:e.description||'',link:e.link||link};
   });
 };
