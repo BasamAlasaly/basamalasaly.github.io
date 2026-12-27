@@ -24,12 +24,10 @@
 .tlTrack i{display:block;position:absolute;inset-block:0;min-width:2px;border-radius:3px;background:var(--teal)}
 .tlTrack .tlTrip{background:var(--tl-trip)}
 .tlTrack .tlPoint{background:var(--tl-pin);min-width:10px;height:10px;top:4px;transform:translateX(-50%) rotate(45deg);outline:1px solid white;z-index:1;border-radius:1px}
-.tlTrack .tlMaybe{min-width:4px;border-radius:2px}
-.tlTrack .tlMaybePoint{min-width:7px;transform:translateX(-50%)}
-.tlTrack.tlSplit{height:23px}
-.tlSplit .tlSession,.tlSplit .tlTrip{bottom:12px}
-.tlSplit .tlPoint{top:1px}
-.tlSplit .tlMaybe{top:12px}
+.tlTrack .tlMaybe{min-width:4px}
+.tlTrack .tlMaybePoint{min-width:7px;transform:translateX(-50%);z-index:1}
+.tlSplit .tlShared{bottom:calc(50% + 1px)}
+.tlSplit .tlShared.tlMaybe{top:calc(50% + 1px);bottom:0}
 .tlOverview p.small{margin:10px 7px 0}
 .tlDate{margin-top:32px}
 .tlDate .daytitle{flex-wrap:wrap}

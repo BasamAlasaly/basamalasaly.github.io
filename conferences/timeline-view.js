@@ -7,18 +7,36 @@ const pct=m=>(m/14.4).toFixed(4)+'%';
 const range=row=>time(row.start)+(row.point?'':' – '+time(row.end));
 const maybe=r=>r.item.tentative===true;
 const markClass=r=>maybe(r)?'tlMaybe'+(r.point?' tlMaybePoint':''):r.point?'tlPoint':r.item.kind==='session'?'tlSession':'tlTrip';
+// Only shrink bars that share time with the other kind of plan. Work in
+// displayed minutes, so even a clock change follows the horizontal scale.
+function sharedBars(items){
+ const shared=new Set();
+ if(!items.some(maybe))return shared;
+ const bars=items.filter(r=>r.end>r.start).sort((a,b)=>a.start-b.start);
+ const tentative=bars.filter(maybe),confirmed=bars.filter(r=>!maybe(r));
+ function mark(rows,others){
+   let i=0;
+   for(const row of rows){
+     while(i<others.length&&others[i].end<=row.start)i++;
+     if(i===others.length)break;
+     if(others[i].start<row.end)shared.add(row);
+   }
+ }
+ mark(confirmed,tentative);
+ mark(tentative,confirmed);
+ return shared;
+}
 function overview(days,day,conf,btn){
  const axis=['12a','6a','Noon','6p','12a'].map(t=>'<span>'+t+'</span>').join('');
  const showMaybe=days.some(d=>d.items.some(maybe));
  const rows=days.map(d=>{
    const selected=d.date===day;
-   // Use separate lanes so a tentative talk can never obscure a commitment.
-   const split=d.blocks.length&&d.items.some(maybe);
-   const marks=d.items.map(r=>'<i class="'+markClass(r)+'" style="left:'+pct(r.start)+';width:'+pct(r.end-r.start)+'"></i>').join('');
+   const shared=sharedBars(d.items);
+   const marks=d.items.map(r=>'<i class="'+markClass(r)+(shared.has(r)?' tlShared':'')+'" style="left:'+pct(r.start)+';width:'+pct(r.end-r.start)+'"></i>').join('');
    const text=d.busy?duration(d.busy):d.blocks.length?'—':'Open';
    const desc=d.items.map(r=>range(r)+(maybe(r)?' · Maybe · ':' ')+r.item.title).join(', ');
    return '<button type="button" class="tlBand" data-do="timeline-day" data-id="'+d.date+'" aria-pressed="'+selected+'" title="'+h(desc||'No plans')+'">'+
-     '<span>'+dateLabel(d.date)+'</span><span class="tlTrack'+(split?' tlSplit':'')+'" aria-hidden="true">'+marks+'</span><b>'+text+'</b></button>';
+     '<span>'+dateLabel(d.date)+'</span><span class="tlTrack'+(shared.size?' tlSplit':'')+'" aria-hidden="true">'+marks+'</span><b>'+text+'</b></button>';
  }).join('');
  return '<section class="tlOverview" aria-label="Itinerary overview"><div class="row tlTop"><h2>At a glance</h2>'+
    (day?btn('timeline-day','All days','text','','program'):'<span class="small">'+h(tz(conf.start+'T12:00',conf.zone))+' · '+h(conf.zone.replaceAll('_',' '))+'</span>')+'</div>'+
