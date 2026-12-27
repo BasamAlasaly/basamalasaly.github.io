@@ -133,6 +133,16 @@ aside{display:grid;gap:24px;padding-top:10px;min-width:0}
 .excerpt{white-space:pre-wrap;background:var(--bg);padding:9px;border-radius:8px;-webkit-line-clamp:5}
 .overlap{color:#95441b;margin-top:7px;font-size:.84rem}
 .entryActions{gap:0 19px;margin-top:7px}
+.entryActions .hideEvent{color:var(--dim);order:1}
+.entryActions .hideEvent:hover{color:var(--pine)}
+.hiddenHead{margin:21px 0 10px;border-left:3px solid var(--teal);padding:4px 14px}
+.hiddenHead p{margin-top:4px}
+.actions .hiddenToggle{gap:6px;padding-inline:8px;background:var(--aqua);color:var(--pine)}
+.actions .hiddenToggle[aria-pressed=true]{background:var(--teal);color:white}
+#app .hideEvent svg,#app .hiddenToggle svg{width:16px;height:16px}
+@media(max-width:450px){
+ .actions .hiddenToggle{order:2;flex:1 0 100%;min-height:39px}
+}
 .details{border-top:1px solid var(--line);margin:15px 0 4px;padding:14px 0 4px;display:grid;gap:12px;color:#3c5862;font-size:.93rem}
 .details strong{color:#273e44;font-weight:650}
 .details .info div{white-space:pre-wrap}

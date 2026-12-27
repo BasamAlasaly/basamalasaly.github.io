@@ -14,6 +14,8 @@ const paths={
   forward:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7 7-7-7 7-7',
   theme:'M12 3a9 9 0 1 0 0 18c3 0 3-2 2-3.5s0-3 2-3h1.5C24 14.5 21 3 12 3ZM7 12h.1M10 8h.1M15 8h.1M18 11h.1',
   program:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
+  eye:'M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  eyeOff:'M3 3l18 18M9.8 4.4Q16 3 22 12q-1 2-3.4 4.1M6 6.4Q3.6 8.3 2 12q6 10 15 6.8M10 10a3 3 0 0 0 4 4',
   schedule:'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2M8 17h2',
   explore:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-2.5 5.5L8 16l2.5-5.5L16 8Z',
   expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2ZM9 9h6m-6 4h6',
@@ -253,6 +255,49 @@ async function askPlanner(data){
 const suggestions=config.firebase&&config.assistantEnabled&&window.InterestEditor&&window.PlannerCV
   ?window.PlannerSuggestions?.create({store:S,ask:askPlanner,uid,editor:window.InterestEditor,encode:window.PlannerCV.encode}):null;
 let interests=[];
+// Per-event records let offline edits to different rows sync independently.
+// Keep this browsing preference out of both AI feedback and shared records.
+let hiddenRows=[],hiddenIDs=new Set(),beforeHidden=null;
+const hiddenKey=(cid,id)=>'hidden-'+cid.length+'-'+cid+'-'+id;
+const visibleObserver=e=>isObserver(e)&&!hiddenIDs.has(e.id);
+function leaveHidden(){
+ if(!beforeHidden)return;
+ ({day,query,type,rec}=beforeHidden);
+ beforeHidden=null;
+ if(!suggestions?.state?.current)rec=false;
+}
+function toggleHidden(){
+ if(page()!=='program'||!hiddenIDs.size)return;
+ if(beforeHidden)leaveHidden();
+ else{
+   beforeHidden={day,query,type,rec};
+   day=query=type='';rec=false;
+ }
+ render();
+}
+async function setProgramHidden(id,hide,allowUndo=true){
+ const who=active,cid=conf.id;
+ if(map.get(id)?.kind!=='session'||hiddenIDs.has(id)===hide)return;
+ const focused=document.activeElement;
+ const keyboard=focused?.dataset?.id===id&&focused.matches(':focus-visible');
+ const action=hide?'hide-event':'unhide-event';
+ const actionButtons=()=>Array.from(app.querySelectorAll('button[data-do="'+action+'"]'));
+ const position=keyboard?actionButtons().indexOf(focused):-1;
+ const key=hiddenKey(cid,id);
+ if(hide)await S.save([{id:key,recordType:'programHidden',conferenceId:cid,itemId:id}]);
+ else await S.remove([key]);
+ await refresh();
+ if(active!==who||conf.id!==cid||page()!=='program')return;
+ if(position>=0&&document.activeElement===document.body){
+   const buttons=actionButtons();
+   (buttons[position]||buttons.at(-1)||$('.hiddenToggle')||$('#q'))?.focus();
+ }
+ undo=allowUndo?()=>{
+   assertSame(who,cid);
+   return setProgramHidden(id,!hide,false);
+ }:null;
+ toast(!allowUndo?'Undone':hide?(chosen.has(id)?'Hidden from Program. Still on your itinerary.':'Hidden from Program.'):'Restored to Program.',allowUndo);
+}
 function editInterests(settingsOnly=false){
  if(!suggestions?.state)return;
  const who=active,cid=conf.id,view=page(),s=S.status();
@@ -281,7 +326,7 @@ async function dismissSuggestion(id){
  if(!suggestions?.state?.matches.has(id)||!rec)return;
  await suggestions.dismiss(id,()=>assertSame(who,cid));
  await refresh();
- if(who===active&&cid===conf.id)toast('Hidden. You can restore it in Edit interests.');
+ if(who===active&&cid===conf.id)toast('Removed from For you. Restore in Edit interests.');
 }
 function clearPeople(){
  window.TripCommunity?.reset();peopleSession='';peopleRender='';
@@ -301,7 +346,7 @@ function switchConference(id){
  decisionDialog?.close('cancel');
  explore?.reset();
  observerExpanded=false;settings(selKey,id);conf=confs.find(c=>c.id===id)||bundled;
- day='';query='';type='';rec=false;more.clear();undo=null;
+ reset();more.clear();undo=null;
 }
 function index(){
  confs=[bundled,...records.filter(r=>r.recordType==='conference').sort((a,b)=>a.start.localeCompare(b.start))];
@@ -310,6 +355,9 @@ function index(){
  map=new Map((conf.id===bundled.id?samples:[]).map(x=>[x.id,x]));
  for(const r of group.filter(x=>x.recordType==='item'))map.set(r.id,r);
  items=[...map.values()].sort((a,b)=>start(a)-start(b));
+ hiddenIDs=new Set(hiddenRows.filter(r=>r.conferenceId===conf.id&&map.get(r.itemId)?.kind==='session'&&
+   r.id===hiddenKey(conf.id,r.itemId)).map(r=>r.itemId));
+ if(!hiddenIDs.size)leaveHidden();
  chosen=new Set(group.filter(x=>x.recordType==='pick'&&map.has(x.itemId)).map(r=>r.itemId));
  travel=items.filter(x=>x.kind!=='session');
  plans=items.filter(x=>x.kind==='session'?chosen.has(x.id):!x.excludedFromItinerary);
@@ -328,7 +376,7 @@ async function refresh(){
    explore?.reset();
    if(sheet.open)sheet.close();document.querySelector('dialog.assistant')?.close();
    clearTimeout(timer);$('#snack').hidden=true;$('#snack').innerHTML='';
-   active=identity;records=[];interests=[];suggestions?.reset();conf=bundled;selKey='planner:active:'+identity;
+   active=identity;records=[];interests=[];hiddenRows=[];hiddenIDs.clear();beforeHidden=null;suggestions?.reset();conf=bundled;selKey='planner:active:'+identity;
    const preference=settings(themeKey());
    themeChoice=Object.hasOwn(themeOptions,preference)?preference:'auto';observerExpanded=false;
    all=settings('planner:expand:'+identity)==='1';more.clear();day='';query='';type='';rec=false;undo=null;
@@ -337,7 +385,8 @@ async function refresh(){
  const rows=await S.list();if(n!==epoch)return;
  const privateRow=window.PlannerSuggestions?.isPrivate;
  interests=privateRow?rows.filter(privateRow):[];
- records=privateRow?rows.filter(r=>!privateRow(r)):rows;
+ hiddenRows=rows.filter(r=>r.recordType==='programHidden');
+ records=rows.filter(r=>r.recordType!=='programHidden'&&!privateRow?.(r));
  index();render();
 }
 function currentEvent(id){const e=map.get(id);if(!e)throw Error('Item unavailable. Refresh your schedule.');return e}
@@ -353,8 +402,8 @@ const observerStops=program.observerStops||new Map();
 const isObserver=e=>conf.id===bundled.id&&e?.legacy&&observerStops.has(e.id);
 const matchFor=e=>page()==='program'&&suggestions?.state?.matches.get(e.id);
 function observerPanel(){
- if(page()!=='program'||conf.id!==bundled.id)return '';
- const events=items.filter(isObserver);
+ if(page()!=='program'||conf.id!==bundled.id||beforeHidden)return '';
+ const events=items.filter(visibleObserver);
  if(!events.length)return '';
  const complete=events.every(e=>chosen.has(e.id));
  const date=fmtDay(events[0].start)+' · '+tz(events[0].start,events[0].zone);
@@ -367,7 +416,7 @@ function observerPanel(){
    return '<button type="button" class="observerLink" data-do="spot" data-id="'+h(e.id)+'" aria-label="'+h(label)+'"'+(added?' data-added':'')+'>'+
      '<strong>'+h(title)+'</strong><span>'+h(who)+'</span><small><b>'+h(time)+'</b> '+h(e.location)+'</small>'+icon(added?'check':'down')+'</button>';
  }).join('');
- const toggle=btn('observer-toggle',events.length+' events','text','','down','aria-controls="observerList" aria-expanded="'+observerExpanded+'"');
+ const toggle=btn('observer-toggle',events.length+(events.length===1?' event':' events'),'text','','down','aria-controls="observerList" aria-expanded="'+observerExpanded+'"');
  return '<section class="observerPanel'+(observerExpanded?' unfold':'')+'" aria-label="'+h(program.observerLabel||'Observer')+'"><div class="observerHead"><div><h3>Observer</h3><small>'+h(date)+'</small></div>'+toggle+add+'</div><div class="observerList" id="observerList">'+links+'</div></section>';
 }
 function spotlight(id){
@@ -417,7 +466,10 @@ function eventCard(e,clashes,endpoint){
  const match=matchFor(e);
  const info=(match?'<span class="tag suggest">'+icon('star')+(match.gem?'Hidden gem':match.score>=90?'Top match':'For you')+'</span>':'')+(isObserver(e)?'<span class="tag gold">Observer</span>':'');
  const where=e.location?'<span class="where">'+icon('pin')+h(e.location)+'</span>':'';
- const choose=isTrip?btn('edit','Update','secondary',id,'spark'):btn('pick',picked?'Added':'Add',picked?'primary':'secondary',id,picked?'check':'plus','aria-label="'+h((picked?'Remove ':'Add ')+e.title)+'" aria-pressed="'+picked+'"');
+ const inProgram=page()==='program'&&!isTrip;
+ const restoring=inProgram&&beforeHidden;
+ const choose=restoring?btn('unhide-event','Unhide','secondary',id,'eye','aria-label="Unhide '+h(e.title)+'"'):
+   isTrip?btn('edit','Update','secondary',id,'spark'):btn('pick',picked?'Added':'Add',picked?'primary':'secondary',id,picked?'check':'plus','aria-label="'+h((picked?'Remove ':'Add ')+e.title)+'" aria-pressed="'+picked+'"');
  const times=isTrip?journey(e,endpoint):'';
  const time=e.start&&'<div class="time"><b>'+clock(e.start)+'</b>'+(e.end?'<span>'+clock(e.end)+(e.end.slice(0,10)!==e.start.slice(0,10)?' · '+fmtDay(e.end):'')+'</span>':'')+'<small>'+h(tz(e.start,e.zone))+'</small></div>';
  const flag=isTrip&&e.excludedFromItinerary?'<div class="overlap">Off itinerary · '+btn('restore','Restore to itinerary','text',id)+'</div>':
@@ -430,11 +482,14 @@ function eventCard(e,clashes,endpoint){
    '<div class="entryActions">'+(d?btn('details',opened?'Fewer details':'More details','text',cardKey,opened?'up':'down','aria-controls="info-'+h(cardKey)+'" aria-expanded="'+opened+'"'):'')+
    btn('note',(note||fileCount?'Notes':'Add note')+(fileCount?' · '+fileCount+' file'+(fileCount>1?'s':''):''),'text',id,'notes')+
    (!isTrip&&labels.people&&e.start.slice(0,10)>=conf.start&&e.start.slice(0,10)<=conf.end?btn('community-notes','Shared notes','text',id,'people'):'')+
-   (rec&&match?btn('dismiss-pick','Not interested','text',id):'')+
+   (inProgram&&!restoring?btn('hide-event','Hide','text hideEvent',id,'eyeOff','aria-label="Hide '+h(e.title)+'" title="Hide from Program and For you"'):'')+
+   (rec&&match?btn('dismiss-pick','Skip in For you','text',id,'','title="Remove from For you and guide future suggestions"'):'')+
+   (restoring&&picked?'<span class="tag">'+icon('check')+'On itinerary</span>':'')+
    (!e.legacy?btn('manual-edit','Edit','text',id)+btn('remove','Remove','text danger',id):'')+'</div></div><div class="choose">'+choose+'</div></article>';
 }
 function filtered(rows){
  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ if(page()==='program')rows=rows.filter(({item})=>hiddenIDs.has(item.id)===!!beforeHidden);
  return rows.filter(({item:e,date})=>(!day||date===day)&&(!type||(e.type||typeName[e.kind])===type)&&(!rec||matchFor(e))&&terms.every(q=>[e.title,e.location,e.authors,e.session,e.description,e.organizers,e.detail,rec&&matchFor(e)?.reason||'',noteFor(e.id)?.text,...filesFor(e.id).map(f=>f.name)].join(' ').toLowerCase().includes(q)));
 }
 function forYouHeader(count){
@@ -442,14 +497,16 @@ function forYouHeader(count){
  const intro='<div class="forYouHead"><div><h2 id="forYouHeading" tabindex="-1">For you</h2><p class="small">Based on your private interests'+(state.focus?' and conference focus':'')+'.</p></div><div class="row">'+
     btn('interests','Edit interests','text')+(count?btn('pick-recommended','Add these picks','secondary','','plus'):'')+'</div></div>';
  if(count)return intro;
- const filteredOut=state.matches.size>0;
+ const filteredOut=[...state.matches.keys()].some(id=>!hiddenIDs.has(id));
+ if(!filteredOut&&state.matches.size)return intro+'<div class="empty"><p>All your current picks are hidden.</p>'+btn('show-hidden','Show hidden events','secondary','','eye')+'</div>';
  return intro+'<div class="empty"><p>'+(filteredOut?'No suggestions match these filters.':state.hidden.size?'No more suggestions. Edit your interests to restore sessions or refresh your picks.':'No close matches yet. Try a different focus for this conference.')+'</p>'+
     (filteredOut?btn('reset-picks','Clear filters','secondary'):'')+btn('reset','Browse program','text')+'</div>';
 }
 function listHTML(entries=listingRows(page())){
  const view=page(),list=filtered(entries);
  const showPicks=view==='program'&&rec&&suggestions?.state?.current;
- const header=showPicks?forYouHeader(list.length):'';
+ const hiddenView=view==='program'&&beforeHidden;
+ const header=showPicks?forYouHeader(list.length):hiddenView?'<div class="hiddenHead"><h2>Hidden events</h2><p class="small">Only you can see this list. Hiding an event keeps your itinerary and notes intact.</p></div>':'';
  if(showPicks){
    if(!list.length)return header;
    // Sort the visible copy by displayed local date and time. Only simultaneous picks use score.
@@ -458,6 +515,10 @@ function listHTML(entries=listingRows(page())){
  const groups=new Map(),n=list.length;
  for(const row of list){if(!groups.has(row.date))groups.set(row.date,[]);groups.get(row.date).push(row)}
  const noFilter=!(day||query||type||rec);
+ if(!n&&view==='program'){
+   if(hiddenView)return header+'<div class="empty"><p>No hidden events match these filters.</p>'+btn('clear-hidden-filters','Clear filters','secondary')+'</div>';
+   if(hiddenIDs.size&&noFilter)return '<div class="empty">'+icon('eyeOff')+'<h2>All events are hidden</h2><p>Unhide an event to bring it back to your program.</p>'+btn('show-hidden','Show hidden events','secondary','','eye')+'</div>';
+ }
  const empty={'program':['No sessions yet','Add a session to start this program.','manual-session','Add session'],schedule:['Your itinerary is empty','Choose sessions and add travel, dining or activities.','program','Browse program'],notes:['A place for your session notes','Choose Add note on a session to save thoughts, photos and handouts.','program','Browse program'],travel:['No travel added','Import flights, stays or activities, or enter them manually.','travel-add','Add travel']};
  if(!n){const [t,desc,a,b]=noFilter?empty[view]:['No matching events','Change the search or clear the filters.','reset','Clear filters'];return '<div class="empty">'+icon(view)+'<h2>'+t+'</h2><p>'+desc+'</p>'+btn(a,b,'primary')+(view==='travel'&&noFilter?btn('manual-travel','Enter manually','text'):'')+'</div>'}
  const unit=showPicks?'pick':'event';
@@ -468,7 +529,7 @@ function listHTML(entries=listingRows(page())){
     let block='';
     if(view==='program'&&!showPicks&&e.session&&!done.has(e.session)){
       done.add(e.session);
-      block='<div class="blockhead"><h3>'+h(e.session)+'</h3>'+btn('group','Add session','text',e.id,'plus')+'</div>';
+      block='<div class="blockhead"><h3>'+h(e.session)+'</h3>'+(hiddenView?'':btn('group','Add session','text',e.id,'plus'))+'</div>';
     }
     return block+eventCard(e,clashes,endpoint);
    }).join('')+'</section>';
@@ -517,14 +578,15 @@ function render(){
  const types=[...new Set(items.filter(e=>view!=='program'||e.kind==='session').map(e=>e.type||typeName[e.kind]))].sort();
  const choices=types.map(t=>op(t,t,type)).join('');
  const filters='<div class="tools"><label class="search">'+icon('search')+'<input id="q" aria-label="Search events and notes" type="search" placeholder="Search sessions, speakers or notes" value="'+h(query)+'"></label><select id="type" aria-label="Filter by type">'+op('','All types',type)+choices+'</select>'+
- (view==='program'&&suggestions?.state?btn('rec','For you',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
+ (view==='program'&&suggestions?.state&&!beforeHidden?btn('rec','For you',rec?'primary':'secondary','','star','aria-pressed="'+rec+'"'):'')+'</div>';
+ const hiddenToggle=view==='program'&&hiddenIDs.size?btn('show-hidden',beforeHidden?(beforeHidden.rec?'Back to For you':'Back to program'):'Show hidden ('+hiddenIDs.size+')','text hiddenToggle','',beforeHidden?'back':'eye','aria-controls="listing" aria-pressed="'+!!beforeHidden+'"'):'';
  const timelineHTML=timeline?window.PlannerTimelineView.render({days,day,conf,btn,icon,hasNote:id=>noteFor(id)||filesFor(id).length}):'';
  const talk=view==='expenses'?'':observerPanel();
  const datebar=dates.length&&view!=='explore'?'<div class="dates"><h3>Browse by day</h3><div class="daybtns">'+['',...dates].map(d=>btn('day',d?fmtDay(d):'All days',day===d?'now':'',d,'','aria-pressed="'+(day===d)+'"')).join('')+'</div></div>':'';
  app.innerHTML='<header class="bar"><div class="frame top"><div class="brand"><a class="homeLink" href="#home" aria-label="My conferences" title="My conferences">'+icon('back')+'<span>Conferences</span></a><select aria-label="Current conference" id="conf">'+select+'</select></div><nav>'+tabs+'</nav><div class="end">'+themeButton()+btn('add-conference','','square','','plus','aria-label="Add conference" title="Add conference"')+accountButton(s)+'</div></div></header>'+
  '<section class="hero"><div class="frame"><div class="eyebrow">'+h(conf.full||conf.title)+'</div><h1>'+h(view==='program'?'Conference program':view==='travel'?'Travel & activities':view==='explore'?'Explore nearby':tab)+'</h1><div class="facts"><span>'+icon('schedule')+h(dateRange(conf))+'</span><span>'+icon('pin')+h(conf.location)+'</span><span>'+icon('clock')+h(tz(conf.start+'T12:00',conf.zone))+'</span></div></div></section>'+
  '<main class="frame grid '+view+'Grid" id="main">'+(view==='people'?'<div id="community"></div>':view==='expenses'?'<div id="expenseLedger"></div>':'<aside>'+datebar+talk+'<div class="rail">'+btn('travel-add','Add travel','primary','','plus')+btn('activity-add','Add activity','secondary','','plus')+btn('export','Export .ics','secondary','','download')+btn('print','Print itinerary','text')+'</div></aside><section class="maincol">'+(view==='explore'?'<div id="explore"></div>':switcher+(timeline?timelineHTML:'<div class="row actions">'+btn('expand',all?'Hide full details':'Show full details','text','',all?'up':'down','aria-pressed="'+all+'"')+
- (view==='program'?btn('manual-session','Add event','text','','plus'):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
+ hiddenToggle+(view==='program'?(beforeHidden?'':btn('manual-session','Add event','text','','plus')):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
  '<div id="listing">'+listHTML(entries)+'</div>'))+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
  (conf===bundled&&program.materials?'<a class="source" href="'+h(program.materials.url)+'" target="_blank" rel="noreferrer">'+h(program.materials.label)+'</a>':'')+policies+'</footer>';
  if(view==='people'){
@@ -565,7 +627,7 @@ function render(){
 
 
 function reset(){
- day='';query='';type='';rec=false;
+ day='';query='';type='';rec=false;beforeHidden=null;
 }
 function visit(p){
  reset();if(page()!==p)location.hash='#'+p;else render();
@@ -890,9 +952,13 @@ async function act(b){
   case 'edit':return assistant('edit',currentEvent(id));
   case 'restore':return restoreTrip(currentEvent(id));
   case 'pick':return pick([id],!chosen.has(id));
+  case 'hide-event':if(page()==='program'&&!beforeHidden)return setProgramHidden(id,true);return;
+  case 'unhide-event':if(page()==='program'&&beforeHidden)return setProgramHidden(id,false);return;
+  case 'show-hidden':return toggleHidden();
+  case 'clear-hidden-filters':day=query=type='';render();return;
   case 'group':{
    const e=currentEvent(id);
-   return pick(items.filter(x=>x.kind==='session'&&x.session===e.session&&x.start.slice(0,10)===e.start.slice(0,10)).map(x=>x.id),true);
+   return pick(items.filter(x=>x.kind==='session'&&!hiddenIDs.has(x.id)&&x.session===e.session&&x.start.slice(0,10)===e.start.slice(0,10)).map(x=>x.id),true);
   }
   case 'pick-recommended':if(rec&&page()==='program')return pick(filtered(listingRows('program')).map(row=>row.item.id),true);return;
   case 'interests':return editInterests();
@@ -913,7 +979,7 @@ async function act(b){
   case 'day':day=id;render();return;
   case 'clear':if(!chosen.size||confirm('Remove all session picks from this conference? Travel and notes will stay.'))return pick([...chosen],false);return;
   case 'spot':return spotlight(id);
-  case 'pick-observer':if(page()==='program'&&conf.id===bundled.id)return pick(items.filter(isObserver).map(e=>e.id),true);return;
+  case 'pick-observer':if(page()==='program'&&conf.id===bundled.id)return pick(items.filter(visibleObserver).map(e=>e.id),true);return;
   case 'details':more.set(id,!isOpen(id));render();return;
   case 'expand':all=!all;more.clear();settings('planner:expand:'+active,all?'1':'0');render();return;
   case 'rec':{
@@ -931,7 +997,7 @@ async function act(b){
     const e=currentEvent(id);if(e.legacy)return;
     const target=e.kind==='hotel'?'the entire stay at “'+e.title+'” (both check-in and checkout)':'“'+e.title+'”';
     if(confirm('Delete '+target+' and any associated notes and files? This cannot be undone.')){
-      await S.remove([id,...records.filter(r=>r.itemId===id&&r.conferenceId===conf.id).map(r=>r.id)]);
+      await S.remove([id,...records.filter(r=>r.itemId===id&&r.conferenceId===conf.id).map(r=>r.id),...(hiddenIDs.has(id)?[hiddenKey(conf.id,id)]:[])]);
       undo=null;await refresh();toast('Entry deleted');
     }return;
   }
