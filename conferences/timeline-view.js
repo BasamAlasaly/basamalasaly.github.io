@@ -1,4 +1,4 @@
-// Pure presentation. The overview and detail rows use the same unfiltered itinerary.
+// The overview and detail rows use the same unfiltered itinerary.
 (() => {
 'use strict';
 const {esc:h,dateLabel,tz,conflict}=window.TripCore;
@@ -6,6 +6,8 @@ const {time,duration}=window.PlannerTimeline;
 const pct=m=>(m/14.4).toFixed(4)+'%';
 const range=row=>time(row.start)+(row.point?'':' – '+time(row.end));
 const maybe=r=>r.item.tentative===true;
+const kindLabel=r=>r.endpoint==='checkin'?'Check-in':r.endpoint==='checkout'?'Check-out':
+  r.item.type||({flight:'Flight',activity:'Activity',session:'Session'})[r.item.kind]||'Event';
 const markClass=r=>maybe(r)?'tlMaybe'+(r.point?' tlMaybePoint':''):r.point?'tlPoint':r.item.kind==='session'?'tlSession':'tlTrip';
 // Only shrink bars that share time with the other kind of plan. Work in
 // displayed minutes, so even a clock change follows the horizontal scale.
@@ -26,23 +28,37 @@ function sharedBars(items){
  mark(tentative,confirmed);
  return shared;
 }
-function overview(days,day,conf,btn){
+function marker(r,shared,date,zone,index){
+ const title=r.item.title||kindLabel(r);
+ const when=range(r)+' '+zone;
+ const meta=[date,maybe(r)?'Maybe':'',kindLabel(r)!==title?kindLabel(r):'',
+   r.continuesBefore?'From previous day':'',r.continuesAfter?'Continues tomorrow':''].filter(Boolean).join(' · ');
+ return '<button type="button" class="'+markClass(r)+(shared.has(r)?' tlShared':'')+'" style="left:'+pct(r.start)+';width:'+pct(r.end-r.start)+'"'+
+   ' data-tl-mark data-when="'+h(when)+'" data-meta="'+h(meta)+'" data-name="'+h(title)+'"'+
+   ' aria-label="'+h(meta+' · '+when+' · '+title)+'" aria-expanded="false" aria-controls="tlPeek" tabindex="'+(index?-1:0)+'"></button>';
+}
+function overview(days,day,conf,btn,icon){
  const axis=['12a','6a','Noon','6p','12a'].map(t=>'<span>'+t+'</span>').join('');
  const showMaybe=days.some(d=>d.items.some(maybe));
  const rows=days.map(d=>{
    const selected=d.date===day;
    const shared=sharedBars(d.items);
-   const marks=d.items.map(r=>'<i class="'+markClass(r)+(shared.has(r)?' tlShared':'')+'" style="left:'+pct(r.start)+';width:'+pct(r.end-r.start)+'"></i>').join('');
+   const date=dateLabel(d.date),zone=tz(d.date+'T12:00',conf.zone);
+   const marks=d.items.map((r,i)=>marker(r,shared,date,zone,i)).join('');
    const text=d.busy?duration(d.busy):d.blocks.length?'—':'Open';
-   const desc=d.items.map(r=>range(r)+(maybe(r)?' · Maybe · ':' ')+r.item.title).join(', ');
-   return '<button type="button" class="tlBand" data-do="timeline-day" data-id="'+d.date+'" aria-pressed="'+selected+'" title="'+h(desc||'No plans')+'">'+
-     '<span>'+dateLabel(d.date)+'</span><span class="tlTrack'+(shared.size?' tlSplit':'')+'" aria-hidden="true">'+marks+'</span><b>'+text+'</b></button>';
+   return '<div class="tlBand"><button type="button" class="tlDay" data-do="timeline-day" data-id="'+d.date+'" aria-pressed="'+selected+'">'+
+     '<span>'+date+'</span><b>'+text+'</b></button><span class="tlTrack'+(shared.size?' tlSplit':'')+'">'+marks+'</span></div>';
  }).join('');
  return '<section class="tlOverview" aria-label="Itinerary overview"><div class="row tlTop"><h2>At a glance</h2>'+
    (day?btn('timeline-day','All days','text','','program'):'<span class="small">'+h(tz(conf.start+'T12:00',conf.zone))+' · '+h(conf.zone.replaceAll('_',' '))+'</span>')+'</div>'+
    '<div class="tlKey"><span>Program</span><span>Travel &amp; activities</span>'+(showMaybe?'<span class="tlMaybeKey">Maybe</span>':'')+'<span>Reminder</span></div>'+
    '<div class="tlScale"><span>Day</span><span class="tlTicks">'+axis+'</span><span>Busy</span></div>'+rows+
-   '<p class="small">Select a day to focus on it. '+(showMaybe?'Striped events are tentative and leave your time free.':'Free time is shown between plans.')+'</p></section>';
+   '<p class="small">Hover or tap an event for details. Select a date to focus on that day.'+(showMaybe?' Striped events leave your time free.':'')+'</p>'+
+   '<div class="tlPeek" id="tlPeek" hidden>'+
+     '<div class="tlPeekBody" aria-live="polite" aria-atomic="true"><span></span><strong></strong><small></small></div>'+
+     '<div class="tlPeekActions"><button type="button" data-step="-1" aria-label="Previous event">'+icon('back')+'</button>'+
+     '<span></span><button type="button" data-step="1" aria-label="Next event">'+icon('forward')+'</button>'+
+     '<button type="button" data-dismiss aria-label="Close event preview">'+icon('close')+'</button></div></div></section>';
 }
 function gapRow(date,gap,icon){
  const iso=m=>date+'T'+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
@@ -51,7 +67,7 @@ function gapRow(date,gap,icon){
 }
 function eventRow(r,block,hasNote,icon){
  const e=r.item;
- const label=r.endpoint==='checkin'?'Check-in':r.endpoint==='checkout'?'Check-out':e.type||({flight:'Flight',activity:'Activity',session:'Session'})[e.kind]||'Event';
+ const label=kindLabel(r);
  const overlap=block?.items.some(other=>other!==r&&conflict(e,other.item));
  return '<button type="button" class="tlEvent'+(e.kind==='session'?'':' tlOther')+(maybe(r)?' tlTentative':'')+'" data-do="timeline-event" data-id="'+h(e.id)+'">'+
    '<span class="tlTime"><b>'+time(r.start)+'</b>'+(r.point?'':'<span>'+time(r.end)+'</span>')+'</span>'+
@@ -81,7 +97,127 @@ function render({days,day,conf,btn,icon,hasNote}){
    return '<section class="tlDate"><div class="daytitle"><h2>'+dateLabel(d.date,true)+'</h2><span>'+(text?text+' · ':'')+zone+'</span></div>'+
      (body||'<div class="tlOpen">Nothing scheduled '+btn('program','Browse program','text','','forward')+'</div>')+'</section>';
  }).join('');
- return '<div class="timeline">'+overview(days,day,conf,btn)+detail+'</div>';
+ return '<div class="timeline">'+overview(days,day,conf,btn,icon)+detail+'</div>';
 }
+// Keep one preview in the overview. All event text comes from this render,
+// so a rerender or account switch also removes any visible preview.
+function bindPreviews(doc){
+ const mark='[data-tl-mark]',shown=()=>doc.querySelector('.tlPeek:not([hidden])');
+ const active=()=>doc.querySelector('[data-tl-mark][aria-expanded="true"]');
+ let leaveTimer;
+ function close(restoreFocus=false){
+   clearTimeout(leaveTimer);
+   const tip=shown();
+   if(!tip)return;
+   const current=active();
+   if(restoreFocus)current?.focus({preventScroll:true});
+   current?.setAttribute('aria-expanded','false');
+   tip.hidden=true;
+ }
+ function place(tip,button){
+   const rect=button.getBoundingClientRect(),pad=10;
+   const center=rect.left+rect.width/2;
+   const track=button.parentElement.getBoundingClientRect();
+   const roomBelow=window.innerHeight-track.bottom;
+   const below=track.top<tip.offsetHeight+2*pad&&roomBelow>track.top;
+   tip.toggleAttribute('data-below',below);
+   tip.style.maxHeight=Math.max(0,(below?roomBelow:track.top)-2*pad)+'px';
+   const left=Math.max(pad,Math.min(center-tip.offsetWidth/2,doc.documentElement.clientWidth-tip.offsetWidth-pad));
+   tip.style.left=left+'px';
+   tip.style.top=below?(track.bottom+pad)+'px':'auto';
+   tip.style.bottom=below?'auto':(window.innerHeight-track.top+pad)+'px';
+ }
+ function show(button,pin,paging=false){
+   clearTimeout(leaveTimer);
+   const previous=active(),tip=doc.getElementById('tlPeek');
+   if(previous===button&&!tip.hidden&&(!pin||tip.hasAttribute('data-pinned')))return;
+   const stationary=paging&&!tip.hidden&&tip.hasAttribute('data-pinned');
+   previous?.setAttribute('aria-expanded','false');
+   const buttons=Array.from(button.parentElement.querySelectorAll(mark));
+   // One tab stop per day. Arrows reach even two completely coincident talks.
+   for(const b of buttons)b.tabIndex=b===button?0:-1;
+   button.setAttribute('aria-expanded','true');
+   tip.toggleAttribute('data-pinned',pin);
+   tip.setAttribute('role',pin?'group':'tooltip');
+   const {when,name,meta}=button.dataset;
+   const body=tip.querySelector('.tlPeekBody');
+   body.querySelector('span').textContent=when;
+   body.querySelector('strong').textContent=name;
+   body.querySelector('small').textContent=meta;
+   const actions=tip.querySelector('.tlPeekActions');
+   actions.querySelector('span').textContent=buttons.length>1?(buttons.indexOf(button)+1)+' of '+buttons.length:'';
+   for(const b of actions.querySelectorAll('[data-step]'))b.hidden=buttons.length<2;
+   tip.hidden=false;
+   body.scrollTop=0;
+   // Anchor the controls to the track, even when paging to a longer title.
+   if(!stationary){
+     tip.style.maxHeight='';
+     place(tip,button);
+   }
+ }
+ function step(button,direction,keyboard){
+   const list=Array.from(button.parentElement.querySelectorAll(mark));
+   const next=list[(list.indexOf(button)+direction+list.length)%list.length];
+   show(next,true,true);
+   if(keyboard)next.focus({preventScroll:true});
+ }
+ // For a finger landing just beside a short event, choose the closest
+ // marker instead of switching days. Exact hits always take precedence.
+ function nearby(event){
+   const day=event.target.closest('.tlDay');
+   if(!day||!event.detail||!(event.pointerType==='touch'||window.matchMedia('(pointer: coarse)').matches))return;
+   const track=day.nextElementSibling,box=track.getBoundingClientRect();
+   const x=event.clientX,y=event.clientY;
+   if(x<box.left||x>box.right)return;
+   let best,distance=12;
+   for(const b of track.querySelectorAll(mark)){
+     const r=b.getBoundingClientRect();
+     const d=Math.hypot(Math.max(0,r.left-x,x-r.right),Math.max(0,r.top-y,y-r.bottom));
+     if(d<distance){best=b;distance=d}
+   }
+   return best;
+ }
+ doc.addEventListener('pointerover',event=>{
+   if(event.pointerType==='touch')return;
+   const button=event.target.closest(mark);
+   if(button)show(button,false);
+   else if(event.target.closest('.tlPeek'))clearTimeout(leaveTimer);
+ });
+ doc.addEventListener('pointerout',event=>{
+   if(event.pointerType==='touch'||!event.target.closest(mark+',.tlPeek'))return;
+   if(!shown()?.hasAttribute('data-pinned')){
+     clearTimeout(leaveTimer);
+     leaveTimer=setTimeout(close,140);
+   }
+ });
+ doc.addEventListener('focusin',event=>{
+   const b=event.target.closest(mark);
+   if(b&&b.matches(':focus-visible'))show(b,false);
+   else if(!b&&!event.target.closest('.tlPeek'))close();
+ });
+ doc.addEventListener('click',event=>{
+   const button=event.target.closest(mark)||nearby(event);
+   if(button){
+     // An expanded touch hit can originate on the underlying day button.
+     event.stopPropagation();
+     if(button===active()&&shown()?.hasAttribute('data-pinned'))close();
+     else show(button,true);
+     return;
+   }
+   const control=event.target.closest('.tlPeek button');
+   if(control?.hasAttribute('data-step'))step(active(),Number(control.dataset.step),false);
+   else if(control||!event.target.closest('.tlPeek'))close(!!control);
+ },true);
+ doc.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&shown()){close(!!event.target.closest('.tlPeek'));return}
+   const b=event.target.closest(mark)||(event.target.closest('.tlPeek')&&active());
+   if(!b||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+   event.preventDefault();
+   step(b,event.key==='ArrowLeft'?-1:1,true);
+ });
+ window.addEventListener('resize',()=>close());
+ window.addEventListener('scroll',()=>close(),{passive:true});
+}
+if(window.document)bindPreviews(window.document);
 window.PlannerTimelineView=Object.freeze({render});
 })();
