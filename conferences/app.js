@@ -569,6 +569,20 @@ function listHTML(entries=listingRows(page())){
  }).join('');
 }
 const scheduleKey=()=>'planner:schedule-view:'+active;
+function jumpToTimelineRow(key){
+ if(page()!=='schedule'||!/^\d{4}-\d{2}-\d{2}-\d+$/.test(key))return;
+ const date=key.slice(0,10);
+ // The overview always includes all days. Only change a filter when it
+ // excludes the requested segment, e.g. the checkout half of a hotel stay.
+ if(day&&day!==date){day=date;render()}
+ const row=$('#tlEvent-'+key);
+ if(!row)return;
+ row.focus({preventScroll:true});
+ const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+ row.scrollIntoView({block:row.offsetHeight>window.innerHeight*.8?'start':'center',behavior:reduced?'instant':'smooth'});
+ row.classList.add('tlJumped');
+ setTimeout(()=>row.classList.remove('tlJumped'),2300);
+}
 function timelineEvent(e){
  const note=noteFor(e.id),saved=note||filesFor(e.id).length;
  const tentative=maybes.has(e.id);
@@ -626,6 +640,7 @@ function render(){
  hiddenToggle+(view==='program'?(beforeHidden?'':btn('manual-session','Add event','text','','plus')):view==='travel'?btn('manual-travel','Enter manually','text','','plus'):view==='schedule'?btn('clear','Clear session picks','text'):btn('export-notes','Save notes as text','text','','download'))+'</div>'+filters+
  '<div id="listing">'+listHTML(entries)+'</div>'))+'</section>')+'</main><footer class="frame"><span id="syncFooter">'+h(s.message)+'</span>'+btn('account',s.mode==='local'?'On this device':s.admin?'Organizer settings':'Privacy & account','text')+
  (conf===bundled&&program.materials?'<a class="source" href="'+h(program.materials.url)+'" target="_blank" rel="noreferrer">'+h(program.materials.label)+'</a>':'')+policies+'</footer>';
+ if(timeline)window.PlannerTimelineZoom?.mount($('.tlOverview'),active,conf.id);
  if(view==='people'){
    const who=active,cid=conf.id,sessionId=peopleSession;
    peopleSession='';
@@ -1033,6 +1048,7 @@ async function act(b){
       settings(scheduleKey(),id);query='';type='';rec=false;render();
     }return;
   case 'timeline-day':day=id===day?'':id;render();return;
+  case 'timeline-jump':return jumpToTimelineRow(id);
   case 'timeline-event':return timelineEvent(currentEvent(id));
   case 'timeline-confirm':case 'timeline-clear-maybe':case 'timeline-maybe':{
     if(page()!=='schedule'||!sheet.open)return;

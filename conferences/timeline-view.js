@@ -28,14 +28,19 @@ function sharedBars(items){
  mark(tentative,confirmed);
  return shared;
 }
-function marker(r,shared,date,zone,index){
+// The same booking can have several visible rows, even on the same day.
+// Both lists iterate the same dated segments, including tentative events.
+const occurrence=(date,index)=>date+'-'+index;
+function marker(r,shared,date,zone,index,isoDay){
  const title=r.item.title||kindLabel(r);
+ const location=String(r.item.location||'').trim();
  const when=range(r)+' '+zone;
  const meta=[date,maybe(r)?'Maybe':'',kindLabel(r)!==title?kindLabel(r):'',
    r.continuesBefore?'From previous day':'',r.continuesAfter?'Continues tomorrow':''].filter(Boolean).join(' · ');
  return '<button type="button" class="'+markClass(r)+(shared.has(r)?' tlShared':'')+'" style="left:'+pct(r.start)+';width:'+pct(r.end-r.start)+'"'+
    ' data-tl-mark data-when="'+h(when)+'" data-meta="'+h(meta)+'" data-name="'+h(title)+'"'+
-   ' aria-label="'+h(meta+' · '+when+' · '+title)+'" aria-expanded="false" aria-controls="tlPeek" tabindex="'+(index?-1:0)+'"></button>';
+   ' data-occurrence="'+occurrence(isoDay,index)+'" data-location="'+h(location)+'"'+
+   ' aria-label="'+h([meta,when,title,location].filter(Boolean).join(' · '))+'" aria-expanded="false" aria-controls="tlPeek" tabindex="'+(index?-1:0)+'"></button>';
 }
 function overview(days,day,conf,btn,icon){
  const axis=['12a','6a','Noon','6p','12a'].map(t=>'<span>'+t+'</span>').join('');
@@ -44,18 +49,21 @@ function overview(days,day,conf,btn,icon){
    const selected=d.date===day;
    const shared=sharedBars(d.items);
    const date=dateLabel(d.date),zone=tz(d.date+'T12:00',conf.zone);
-   const marks=d.items.map((r,i)=>marker(r,shared,date,zone,i)).join('');
+   const marks=d.items.map((r,i)=>marker(r,shared,date,zone,i,d.date)).join('');
    const text=d.busy?duration(d.busy):d.blocks.length?'—':'Open';
-   return '<div class="tlBand"><button type="button" class="tlDay" data-do="timeline-day" data-id="'+d.date+'" aria-pressed="'+selected+'">'+
-     '<span>'+date+'</span><b>'+text+'</b></button><span class="tlTrack'+(shared.size?' tlSplit':'')+'">'+marks+'</span></div>';
+   return '<div class="tlBand"><button type="button" class="tlDay" data-do="timeline-day" data-id="'+d.date+'" aria-pressed="'+selected+'" aria-label="'+date+' '+text+'">'+
+     '<span>'+date+'</span></button><span class="tlWindow"><span class="tlTrack'+(shared.size?' tlSplit':'')+'">'+marks+'</span></span><b>'+text+'</b></div>';
  }).join('');
  return '<section class="tlOverview" aria-label="Itinerary overview"><div class="row tlTop"><h2>At a glance</h2>'+
    (day?btn('timeline-day','All days','text','','program'):'<span class="small">'+h(tz(conf.start+'T12:00',conf.zone))+' · '+h(conf.zone.replaceAll('_',' '))+'</span>')+'</div>'+
    '<div class="tlKey"><span>Program</span><span>Travel &amp; activities</span>'+(showMaybe?'<span class="tlMaybeKey">Maybe</span>':'')+'<span>Reminder</span></div>'+
-   '<div class="tlScale"><span>Day</span><span class="tlTicks">'+axis+'</span><span>Busy</span></div>'+rows+
-   '<p class="small">Hover or tap an event for details. Select a date to focus on that day.'+(showMaybe?' Striped events leave your time free.':'')+'</p>'+
-   '<div class="tlPeek" id="tlPeek" hidden>'+
-     '<div class="tlPeekBody" aria-live="polite" aria-atomic="true"><span></span><strong></strong><small></small></div>'+
+   '<div class="tlChart"><div class="tlScale"><span>Day</span><span class="tlTicks">'+axis+'</span><span class="tlPrintTicks">'+axis+'</span><span>Busy</span></div>'+rows+'</div>'+
+   '<div class="tlZoom"></div>'+
+   '<p class="small">Drag the ends to zoom or the middle to scroll. Hover or tap for details.'+(showMaybe?' Striped events leave your time free.':'')+'</p>'+
+   '<div class="tlPeek" id="tlPeek" role="group" aria-label="Event preview" hidden>'+
+     '<div class="tlPeekBody" aria-live="polite" aria-atomic="true"><span></span>'+
+       '<button type="button" class="tlPeekTitle" data-do="timeline-jump" data-id=""><strong></strong>'+icon('forward')+'</button>'+
+       '<div class="tlPeekPlace" hidden>'+icon('pin')+'<span></span></div><small></small></div>'+
      '<div class="tlPeekActions"><button type="button" data-step="-1" aria-label="Previous event">'+icon('back')+'</button>'+
      '<span></span><button type="button" data-step="1" aria-label="Next event">'+icon('forward')+'</button>'+
      '<button type="button" data-dismiss aria-label="Close event preview">'+icon('close')+'</button></div></div></section>';
@@ -65,11 +73,11 @@ function gapRow(date,gap,icon){
  return '<div class="tlGap"><span>'+icon('clock')+'<strong>'+duration(gap.minutes)+' free</strong></span><span>'+range(gap)+'</span>'+
    '<button type="button" class="cpb text" data-do="timeline-add" data-id="'+iso(gap.start)+'/'+iso(gap.end)+'" aria-label="Add activity from '+range(gap)+'">'+icon('plus')+'Add activity</button></div>';
 }
-function eventRow(r,block,hasNote,icon){
+function eventRow(r,block,hasNote,icon,key){
  const e=r.item;
  const label=kindLabel(r);
  const overlap=block?.items.some(other=>other!==r&&conflict(e,other.item));
- return '<button type="button" class="tlEvent'+(e.kind==='session'?'':' tlOther')+(maybe(r)?' tlTentative':'')+'" data-do="timeline-event" data-id="'+h(e.id)+'">'+
+ return '<button type="button" class="tlEvent'+(e.kind==='session'?'':' tlOther')+(maybe(r)?' tlTentative':'')+'" data-do="timeline-event" data-id="'+h(e.id)+'" id="tlEvent-'+key+'">'+
    '<span class="tlTime"><b>'+time(r.start)+'</b>'+(r.point?'':'<span>'+time(r.end)+'</span>')+'</span>'+
    '<span class="tlWhat"><span class="tlMeta">'+(maybe(r)?'<span class="tlMaybeBadge">Maybe</span>':'')+'<b>'+h(label)+'</b>'+
    (e.location?'<span>'+icon('pin')+h(e.location)+'</span>':'')+
@@ -90,9 +98,9 @@ function render({days,day,conf,btn,icon,hasNote}){
    const breaks=new Map(d.gaps.map(g=>[lastAt.get(g.start),g]));
    const text=d.busy?duration(d.busy)+' busy':'';
    const zone=h(tz(d.date+'T12:00',conf.zone));
-   const body=d.items.map(r=>{
+   const body=d.items.map((r,i)=>{
      const b=blocks.get(r),gap=breaks.get(r);
-     return '<div class="tlBlock'+(b&&b.items[0]!==r?' tlParallel':'')+'">'+eventRow(r,b,hasNote,icon)+'</div>'+(gap?gapRow(d.date,gap,icon):'');
+     return '<div class="tlBlock'+(b&&b.items[0]!==r?' tlParallel':'')+'">'+eventRow(r,b,hasNote,icon,occurrence(d.date,i))+'</div>'+(gap?gapRow(d.date,gap,icon):'');
    }).join('');
    return '<section class="tlDate"><div class="daytitle"><h2>'+dateLabel(d.date,true)+'</h2><span>'+(text?text+' · ':'')+zone+'</span></div>'+
      (body||'<div class="tlOpen">Nothing scheduled '+btn('program','Browse program','text','','forward')+'</div>')+'</section>';
@@ -116,7 +124,9 @@ function bindPreviews(doc){
  }
  function place(tip,button){
    const rect=button.getBoundingClientRect(),pad=10;
-   const center=rect.left+rect.width/2;
+   const band=button.closest('.tlBand');
+   const center=(Math.max(rect.left,band.firstElementChild.getBoundingClientRect().right)+
+     Math.min(rect.right,band.lastElementChild.getBoundingClientRect().left))/2;
    const track=button.parentElement.getBoundingClientRect();
    const roomBelow=window.innerHeight-track.bottom;
    const below=track.top<tip.offsetHeight+2*pad&&roomBelow>track.top;
@@ -138,11 +148,15 @@ function bindPreviews(doc){
    for(const b of buttons)b.tabIndex=b===button?0:-1;
    button.setAttribute('aria-expanded','true');
    tip.toggleAttribute('data-pinned',pin);
-   tip.setAttribute('role',pin?'group':'tooltip');
-   const {when,name,meta}=button.dataset;
+   const {when,name,meta,location,occurrence}=button.dataset;
    const body=tip.querySelector('.tlPeekBody');
-   body.querySelector('span').textContent=when;
-   body.querySelector('strong').textContent=name;
+   body.querySelector(':scope > span').textContent=when;
+   const title=body.querySelector('.tlPeekTitle'),placeLine=body.querySelector('.tlPeekPlace');
+   title.dataset.id=occurrence;
+   title.setAttribute('aria-label','Go to '+name+' in the timeline');
+   title.querySelector('strong').textContent=name;
+   placeLine.hidden=!location;
+   placeLine.querySelector('span').textContent=location;
    body.querySelector('small').textContent=meta;
    const actions=tip.querySelector('.tlPeekActions');
    actions.querySelector('span').textContent=buttons.length>1?(buttons.indexOf(button)+1)+' of '+buttons.length:'';
@@ -158,15 +172,16 @@ function bindPreviews(doc){
  function step(button,direction,keyboard){
    const list=Array.from(button.parentElement.querySelectorAll(mark));
    const next=list[(list.indexOf(button)+direction+list.length)%list.length];
+   window.PlannerTimelineZoom?.reveal(next);
    show(next,true,true);
    if(keyboard)next.focus({preventScroll:true});
  }
  // For a finger landing just beside a short event, choose the closest
  // marker instead of switching days. Exact hits always take precedence.
  function nearby(event){
-   const day=event.target.closest('.tlDay');
-   if(!day||!event.detail||!(event.pointerType==='touch'||window.matchMedia('(pointer: coarse)').matches))return;
-   const track=day.nextElementSibling,box=track.getBoundingClientRect();
+   const track=event.target.closest('.tlWindow');
+   if(!track||!event.detail||!(event.pointerType==='touch'||window.matchMedia('(pointer: coarse)').matches))return;
+   const box=track.getBoundingClientRect();
    const x=event.clientX,y=event.clientY;
    if(x<box.left||x>box.right)return;
    let best,distance=12;
@@ -187,12 +202,16 @@ function bindPreviews(doc){
    if(event.pointerType==='touch'||!event.target.closest(mark+',.tlPeek'))return;
    if(!shown()?.hasAttribute('data-pinned')){
      clearTimeout(leaveTimer);
-     leaveTimer=setTimeout(close,140);
+     leaveTimer=setTimeout(close,320);
    }
  });
  doc.addEventListener('focusin',event=>{
    const b=event.target.closest(mark);
-   if(b&&b.matches(':focus-visible'))show(b,false);
+   if(event.target.closest('.tlPeek'))clearTimeout(leaveTimer);
+   else if(b&&b.matches(':focus-visible')){
+     window.PlannerTimelineZoom?.reveal(b);
+     show(b,false);
+   }
    else if(!b&&!event.target.closest('.tlPeek'))close();
  });
  doc.addEventListener('click',event=>{
@@ -204,17 +223,36 @@ function bindPreviews(doc){
      else show(button,true);
      return;
    }
+   const band=event.target.closest('.tlBand');
+   if(band&&!event.target.closest('.tlDay')){
+     band.querySelector('.tlDay').click();
+     return;
+   }
    const control=event.target.closest('.tlPeek button');
-   if(control?.hasAttribute('data-step'))step(active(),Number(control.dataset.step),false);
+   if(control?.dataset.do==='timeline-jump')close();
+   else if(control?.hasAttribute('data-step'))step(active(),Number(control.dataset.step),false);
    else if(control||!event.target.closest('.tlPeek'))close(!!control);
  },true);
  doc.addEventListener('keydown',event=>{
    if(event.key==='Escape'&&shown()){close(!!event.target.closest('.tlPeek'));return}
+   // The shared popup sits after every day in the DOM. Reach it directly
+   // from the focused marker instead of tabbing past the remaining days.
+   if(event.key==='Tab'&&shown()){
+     if(!event.shiftKey&&event.target===active()){
+       event.preventDefault();
+       shown().querySelector('.tlPeekTitle').focus({preventScroll:true});
+     }else if(event.shiftKey&&event.target.matches('.tlPeekTitle')){
+       event.preventDefault();
+       active()?.focus({preventScroll:true});
+     }
+     return;
+   }
    const b=event.target.closest(mark)||(event.target.closest('.tlPeek')&&active());
    if(!b||!['ArrowLeft','ArrowRight'].includes(event.key))return;
    event.preventDefault();
    step(b,event.key==='ArrowLeft'?-1:1,true);
  });
+ doc.addEventListener('timeline-pan',()=>close());
  window.addEventListener('resize',()=>close());
  window.addEventListener('scroll',()=>close(),{passive:true});
 }

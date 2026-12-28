@@ -4,11 +4,11 @@
 // the signed-in user's store. A subdirectory install owns only its own caches.
 const scope = self.registration.scope;
 const prefix = 'conference-planner:' + scope + ':';
-const cacheName = prefix + 'v35';
+const cacheName = prefix + 'v36';
 const shell = new Set([
   'index.html', 'info.html', 'app.css', 'assistant.css', 'explore.css', 'explore.js', 'nearby.js', 'config.js', 'psb.js', 'store.js',
   'expenses.css', 'funding.js', 'expenses.js', 'expense-report.js', 'receipt-zip.js', 'expense-xlsx.js', 'expense-pdf.js',
-  'core.js', 'timeline.js', 'timeline-view.js', 'timeline.css', 'assistant.js', 'community.css', 'community.js', 'insights.css', 'insights.js', 'interest-editor.css', 'cv-input.js', 'interest-editor.js', 'for-you.js', 'app.js', 'install.js', 'app.webmanifest',
+  'core.js', 'timeline.js', 'timeline-zoom.js', 'timeline-view.js', 'timeline.css', 'assistant.js', 'community.css', 'community.js', 'insights.css', 'insights.js', 'interest-editor.css', 'cv-input.js', 'interest-editor.js', 'for-you.js', 'app.js', 'install.js', 'app.webmanifest',
   'favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'attendee-tab.svg', 'apple-touch-icon.png',
   'planner-192.png', 'planner-512.png', 'planner-maskable-512.png', 'planner-maskable-1024.png',
   'coast.svg', 'alpine.svg', 'dunes.svg', 'blossom.svg', 'skyline.svg', 'aurora.svg', 'pass.svg', 'mark.svg'
