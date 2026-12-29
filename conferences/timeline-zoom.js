@@ -23,14 +23,68 @@ function drag(view,part,delta){
  return bounds(view.start+delta,view.span);
 }
 function tickStep(width,span){
- if(span===DAY)return 360;
- const target=span*55/width;
+ if(span===DAY)return width<145?720:360;
+ // Minute labels are wider, especially beside a clamped edge tick.
+ const target=span*(span<=360?69:55)/width;
  return [5,10,15,30,60,120,180,240,360,480,720].find(s=>s>=target)||720;
 }
 function tickLabel(m){
  if(m===720)return 'Noon';
  const mm=m%60;
  return (Math.floor(m/60)%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(m>=720&&m<DAY?'p':'a');
+}
+// Fit a single line of labels under the visible portion of a track. Each
+// stamp can slide to either side of its own tick, but never past a neighbor.
+function placeTimes(stamps,{start,span},width){
+ // A short talk can be narrower than the gap between two labels. Let its
+ // ticks fall just inside that gap, keeping both clocks readable.
+ const choices=[],gap=9,slack=3;
+ for(const stamp of stamps){
+   const {minute,level,edge,size}=stamp;
+   if(minute<start||minute>start+span||size>width)continue;
+   const x=(minute-start)*width/span;
+   const rank=level==='inner'?5:level==='change'?4:edge==='end'?1:edge==='start'?2:3;
+   choices.push({stamp,x,size,rank});
+ }
+ // Keep the last finish and first start, then fit other finishes first.
+ // Don't fill dense groups with arbitrary internal labels at full scale.
+ const finish=choices.findLast(c=>c.stamp.edge==='end'||(c.stamp.edge==='carry'&&c.stamp.minute===DAY));
+ const begin=choices.find(c=>c.stamp.edge==='start');
+ if(finish)finish.rank=-1;
+ if(begin)begin.rank=0;
+ const ranked=choices.filter((c,i)=>c.rank!==5||span<=720||
+   (i===0||c.x-choices[i-1].x>=c.size)&&(i===choices.length-1||choices[i+1].x-c.x>=c.size));
+ ranked.sort((a,b)=>a.rank-b.rank||(a.rank===2?a.x-b.x:b.x-a.x));
+ const placed=[];
+ function fits(){
+   let left=0;
+   for(const item of placed){
+     left=Math.max(left,item.x-item.size-slack);
+     if(left>item.x+slack||left+item.size>width)return false;
+     left+=item.size+gap;
+   }
+   return true;
+ }
+ for(const item of ranked){
+   const index=placed.findIndex(other=>other.x>item.x);
+   const i=index<0?placed.length:index;
+   placed.splice(i,0,item);
+   if(!fits())placed.splice(i,1);
+ }
+ // Reserve the minimum necessary room for the remaining labels, then
+ // center each label on its edge as far as the available space permits.
+ let right=width;
+ for(let i=placed.length-1;i>=0;i--){
+   const item=placed[i];
+   item.latest=Math.min(item.x+slack,right-item.size);
+   right=item.latest-gap;
+ }
+ let left=0;
+ for(const item of placed){
+   item.left=clamp(item.x-item.size/2,left,item.latest);
+   left=item.left+item.size+gap;
+ }
+ return placed;
 }
 const slider=(part,label)=>'<span class="tlGrip" role="slider" tabindex="0" data-part="'+part+'" aria-label="'+label+'" title="'+label+'"></span>';
 const controls='<span class="tlRangeLabel"></span>'+
@@ -52,6 +106,21 @@ function mount(root,user,conference){
  const ticks=chart.querySelector('.tlTicks'),label=toolbar.querySelector('.tlRangeLabel');
  const left=range.children[0],pan=range.children[1],right=range.children[2];
  const scale=chart.querySelector('.tlScale');
+ const strips=Array.from(chart.querySelectorAll('.tlTimes'),strip=>
+   Array.from(strip.children,el=>({el,minute:Number(el.dataset.minute),edge:el.dataset.edge,level:el.dataset.level})));
+ let visible=new Set();
+ function drawTimes(){
+   const next=new Set();
+   for(const strip of strips){
+     for(const {stamp:{el},x,left} of placeTimes(strip,view,width)){
+       next.add(el);
+       if(!visible.has(el))el.classList.add('tlShown');
+       el.style.setProperty('--tl-offset',(left-x).toFixed(2)+'px');
+     }
+   }
+   for(const el of visible)if(!next.has(el))el.classList.remove('tlShown');
+   visible=next;
+ }
  let view=saved?.user===user&&saved?.conference===conference?saved.view:bounds(0,DAY);
  let width=0,lastScroll=0,grabbing=null,pinch=null;
  const dismiss=()=>root.dispatchEvent(new Event('timeline-pan',{bubbles:true}));
@@ -65,6 +134,9 @@ function mount(root,user,conference){
    const {start,span}=view,end=start+span;
    const step=tickStep(width,span);
    chart.style.setProperty('--tl-grid',(step/DAY*100)+'%');
+   const minor=[5,10,15,30,60,120,180,360].find(m=>m<=step&&step%m===0&&m*width/span>=16)||step;
+   chart.style.setProperty('--tl-minor',(minor/DAY*100)+'%');
+   drawTimes();
    // Keep the first and last visible ticks clear of the two sticky columns.
    // Only render labels inside the window, even at maximum magnification.
    let html='';
@@ -95,7 +167,11 @@ function mount(root,user,conference){
  }
  function measure(){
    const available=chart.clientWidth-scale.firstElementChild.offsetWidth-scale.lastElementChild.offsetWidth;
-   if(available>0&&width!==available){width=available;apply(view)}
+   if(available>0&&width!==available){
+     width=available;
+     for(const strip of strips)for(const stamp of strip)stamp.size=Math.ceil(stamp.el.getBoundingClientRect().width);
+     apply(view);
+   }
  }
  measure();
  const observer=new ResizeObserver(()=>{
@@ -215,5 +291,5 @@ function mount(root,user,conference){
  });
 }
 const reveal=button=>controllers.get(button.closest('.tlChart'))?.(button);
-window.PlannerTimelineZoom=Object.freeze({mount,reveal,bounds,zoomAt,drag,tickStep,tickLabel});
+window.PlannerTimelineZoom=Object.freeze({mount,reveal,bounds,zoomAt,drag,tickStep,tickLabel,placeTimes});
 })();

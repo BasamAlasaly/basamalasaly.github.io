@@ -31,6 +31,36 @@ function sharedBars(items){
 // The same booking can have several visible rows, even on the same day.
 // Both lists iterate the same dated segments, including tentative events.
 const occurrence=(date,index)=>date+'-'+index;
+// Label the outside edges of a run before the individual changes inside it.
+// Use all the drawn segments here, including Maybes, independently of busy time.
+function timeStrip(items){
+ const edges=new Map();
+ function edge(at){
+   if(!edges.has(at))edges.set(at,{at});
+   return edges.get(at);
+ }
+ for(const r of items){
+   if(r.point){edge(r.start).point=true;continue}
+   const a=edge(r.start),b=edge(r.end);
+   if(!r.continuesBefore)a.start=true;
+   if(!r.continuesAfter)b.end=true;
+   a.until=Math.max(a.until||0,r.end);
+   if(maybe(r))a.tentative=b.tentative=true;
+   else a.confirmed=b.confirmed=true;
+ }
+ let until=-1;
+ const stamps=[...edges.values()].sort((a,b)=>a.at-b.at).map(e=>{
+   const outside=until<=e.at;
+   until=Math.max(until,e.until||0);
+   const kind=e.end?'end':e.start?'start':e.point?'point':'carry';
+   const level=kind==='carry'||kind==='point'||(outside&&!(e.start&&e.end))?'outer':
+     e.tentative&&e.confirmed?'change':'inner';
+   const clock=kind==='carry'?'→':time(e.at%1440).replace(' AM','a').replace(' PM','p');
+   return '<span class="tlStamp" data-minute="'+e.at+'" data-edge="'+kind+'" data-level="'+level+
+     '" style="left:'+pct(e.at)+'">'+clock+'</span>';
+ });
+ return '<span class="tlTimes" aria-hidden="true">'+stamps.join('')+'</span>';
+}
 function marker(r,shared,date,zone,index,isoDay){
  const title=r.item.title||kindLabel(r);
  const location=String(r.item.location||'').trim();
@@ -52,14 +82,14 @@ function overview(days,day,conf,btn,icon){
    const marks=d.items.map((r,i)=>marker(r,shared,date,zone,i,d.date)).join('');
    const text=d.busy?duration(d.busy):d.blocks.length?'—':'Open';
    return '<div class="tlBand"><button type="button" class="tlDay" data-do="timeline-day" data-id="'+d.date+'" aria-pressed="'+selected+'" aria-label="'+date+' '+text+'">'+
-     '<span>'+date+'</span></button><span class="tlWindow"><span class="tlTrack'+(shared.size?' tlSplit':'')+'">'+marks+'</span></span><b>'+text+'</b></div>';
+     '<span>'+date+'</span></button><span class="tlWindow"><span class="tlTrack'+(shared.size?' tlSplit':'')+'">'+marks+'</span>'+timeStrip(d.items)+'</span><b>'+text+'</b></div>';
  }).join('');
  return '<section class="tlOverview" aria-label="Itinerary overview"><div class="row tlTop"><h2>At a glance</h2>'+
    (day?btn('timeline-day','All days','text','','program'):'<span class="small">'+h(tz(conf.start+'T12:00',conf.zone))+' · '+h(conf.zone.replaceAll('_',' '))+'</span>')+'</div>'+
    '<div class="tlKey"><span>Program</span><span>Travel &amp; activities</span>'+(showMaybe?'<span class="tlMaybeKey">Maybe</span>':'')+'<span>Reminder</span></div>'+
    '<div class="tlChart"><div class="tlScale"><span>Day</span><span class="tlTicks">'+axis+'</span><span class="tlPrintTicks">'+axis+'</span><span>Busy</span></div>'+rows+'</div>'+
    '<div class="tlZoom"></div>'+
-   '<p class="small">Drag the ends to zoom or the middle to scroll. Hover or tap for details.'+(showMaybe?' Striped events leave your time free.':'')+'</p>'+
+   '<p class="small">End times are <strong>bold</strong>. Drag the handles to zoom or the middle to scroll. Hover or tap for details.'+(showMaybe?' Striped events leave your time free.':'')+'</p>'+
    '<div class="tlPeek" id="tlPeek" role="group" aria-label="Event preview" hidden>'+
      '<div class="tlPeekBody" aria-live="polite" aria-atomic="true"><span></span>'+
        '<button type="button" class="tlPeekTitle" data-do="timeline-jump" data-id=""><strong></strong>'+icon('forward')+'</button>'+
